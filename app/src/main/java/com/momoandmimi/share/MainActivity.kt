@@ -2,6 +2,9 @@ package com.momoandmimi.share
 
 import android.content.ClipData
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.Manifest
+import android.os.Build
 import android.net.Uri
 import android.os.Bundle
 import android.provider.OpenableColumns
@@ -24,6 +27,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -36,7 +41,16 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         currentResolver = contentResolver
-        setContent { MomoShare { shareFiles(it) } }
+        nearbyManager = NearbyManager(this)
+        setContent { MomoShare(nearbyManager) { shareFiles(it) } }
+    }
+
+    private lateinit var nearbyManager: NearbyManager
+
+    override fun onDestroy() {
+        nearbyManager.stopDiscovery()
+        nearbyManager.disconnect()
+        super.onDestroy()
     }
 
     private fun shareFiles(files: List<ShareFile>) {
@@ -95,7 +109,7 @@ private fun labels(language:String): Labels = when(language) {
 }
 
 @Composable
-private fun MomoShare(onShare:(List<ShareFile>)->Unit) {
+private fun MomoShare(nearby: NearbyManager, onShare:(List<ShareFile>)->Unit) {
     val files = remember { mutableStateListOf<ShareFile>() }
     var pageName by rememberSaveable { mutableStateOf(Page.HOME.name) }
     var language by rememberSaveable { mutableStateOf("English") }
