@@ -595,7 +595,7 @@ private fun NearbyPanel(
                     Text(tr(language,"Disconnect","ချိတ်ဆက်မှုဖြုတ်ရန်","切断"), color = fg)
                 }
             }
-            Text(tr(language,"Compare the verification code on both phones before accepting a connection.","လက်ခံမီ ဖုန်းနှစ်လုံးရှိ အတည်ပြုကုဒ် တူညီကြောင်း စစ်ဆေးပါ။","接続を許可する前に両端末の認証コードを確認してください。"), color = sub, fontSize = 10.sp)
+            Text(tr(language,"Phone A: tap Make visible. Phone B: tap Find devices. Then connect and verify the same code on both phones.","ဖုန်း A တွင် Make visible၊ ဖုန်း B တွင် Find devices နှိပ်ပါ။ ထို့နောက် Connect နှိပ်ပြီး ကုဒ်တူညီကြောင်း စစ်ဆေးပါ။","端末Aで公開、端末Bで検索を押します。接続後、両方の認証コードを確認してください。"), color = sub, fontSize = 10.sp)
         }
     }
     if (request != null) {
