@@ -8,6 +8,8 @@ import android.os.Build
 import android.net.Uri
 import android.os.Bundle
 import android.provider.OpenableColumns
+import android.provider.MediaStore
+import android.content.ContentUris
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -28,10 +30,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.core.content.ContextCompat
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private data class ShareFile(val uri: Uri, val name: String, val bytes: Long?, val mime: String?)
 private enum class Page { HOME, FILES, TRANSFERS, SETTINGS }
@@ -160,6 +167,8 @@ private fun MomoShare(nearby: NearbyManager, onShare:(List<ShareFile>)->Unit) {
     val page = Page.valueOf(pageName)
     val kind = Kind.valueOf(kindName)
     val t = labels(language)
+    var showSplash by rememberSaveable { mutableStateOf(true) }
+    LaunchedEffect(Unit) { delay(1900); showSplash = false }
     val background = if (dark) ink else Color(0xFFF1F2F8)
     val surface = if (dark) panelDark else Color.White
     val foreground = if (dark) paper else Color(0xFF172039)
@@ -177,7 +186,7 @@ private fun MomoShare(nearby: NearbyManager, onShare:(List<ShareFile>)->Unit) {
     }
     MaterialTheme(colorScheme=scheme) {
         Surface(Modifier.fillMaxSize(), color=background) {
-            Column(Modifier.fillMaxSize()) {
+            if (showSplash) MomoMimiSplash(dark) else Column(Modifier.fillMaxSize()) {
                 Row(Modifier.fillMaxWidth().padding(horizontal=20.dp, vertical=17.dp), verticalAlignment=Alignment.CenterVertically) {
                     Box(Modifier.size(47.dp).background(Brush.linearGradient(listOf(lilac,mint)), RoundedCornerShape(16.dp)), contentAlignment=Alignment.Center) {
                         Column(horizontalAlignment=Alignment.CenterHorizontally) {
@@ -254,6 +263,18 @@ private fun HomePage(t:Labels,files:List<ShareFile>,receivedCount:Int,language:S
                     Text(t.share,color=ink,fontWeight=FontWeight.Bold)
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun MomoMimiSplash(dark:Boolean) {
+    Box(Modifier.fillMaxSize().background(Brush.linearGradient(if (dark) listOf(Color(0xFF10162B),Color(0xFF342B63),Color(0xFF164A50)) else listOf(Color(0xFFF5F0FF),Color(0xFFE4F8F2)))), contentAlignment=Alignment.Center) {
+        Column(horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(13.dp)) {
+            androidx.compose.foundation.Image(painter=painterResource(id=R.drawable.ic_momo_mimi),contentDescription="Momo and Mimi",modifier=Modifier.size(164.dp))
+            Text("Momo And Mimi",color=if(dark) paper else ink,fontSize=27.sp,fontWeight=FontWeight.ExtraBold)
+            Text("SHARE • CONNECT • ENJOY",color=if(dark) mint else Color(0xFF168C77),fontSize=10.sp,fontWeight=FontWeight.Bold,letterSpacing=2.sp)
+            CircularProgressIndicator(color=lilac,strokeWidth=3.dp,modifier=Modifier.size(25.dp))
         }
     }
 }
