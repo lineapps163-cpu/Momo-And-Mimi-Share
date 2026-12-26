@@ -85,6 +85,8 @@ private data class Labels(
     val videos:String,val docs:String,val other:String,val empty:String,val ready:String
 )
 
+private fun tr(language:String, en:String, my:String, ja:String):String = when(language) { "မြန်မာ" -> my; "日本語" -> ja; else -> en }
+
 private fun labels(language:String): Labels = when(language) {
     "မြန်မာ" -> Labels("ပင်မ","ဖိုင်များ","လွှဲပြောင်းမှု","ဆက်တင်","မင်္ဂလာပါ!",
         "MOMO & MIMI SHARE • SIMPLE • SECURE","မျှဝေလိုသော ဓာတ်ပုံ၊ ဗီဒီယိုနှင့် ဖိုင်များကို ရွေးချယ်ပါ။",
@@ -178,7 +180,10 @@ private fun MomoShare(nearby: NearbyManager, onShare:(List<ShareFile>)->Unit) {
             Column(Modifier.fillMaxSize()) {
                 Row(Modifier.fillMaxWidth().padding(horizontal=20.dp, vertical=17.dp), verticalAlignment=Alignment.CenterVertically) {
                     Box(Modifier.size(47.dp).background(Brush.linearGradient(listOf(lilac,mint)), RoundedCornerShape(16.dp)), contentAlignment=Alignment.Center) {
-                        Text("M&M", color=ink, fontWeight=FontWeight.Black, fontSize=15.sp)
+                        Column(horizontalAlignment=Alignment.CenterHorizontally) {
+                            Text("MOMO", color=ink, fontWeight=FontWeight.Black, fontSize=9.sp, letterSpacing=0.5.sp)
+                            Text("✦ MIMI", color=ink, fontWeight=FontWeight.ExtraBold, fontSize=8.sp)
+                        }
                     }
                     Column(Modifier.weight(1f).padding(start=12.dp)) {
                         Text("Momo And Mimi", color=foreground, fontSize=19.sp, fontWeight=FontWeight.Bold)
@@ -188,14 +193,14 @@ private fun MomoShare(nearby: NearbyManager, onShare:(List<ShareFile>)->Unit) {
                 }
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
                     when(page) {
-                        Page.HOME -> HomePage(t,files,foreground,secondary,surface,dark,nearby,
+                        Page.HOME -> HomePage(t,files,nearby.receivedFiles.size,language,foreground,secondary,surface,dark,nearby,
                             { runNearbyAction("advertise") }, { runNearbyAction("discover") },
                             { picker.launch(arrayOf("*/*")) }, { onShare(files.toList()) }, { pageName=Page.FILES.name })
-                        Page.FILES -> FilesPage(t,files,kind,foreground,secondary,surface,dark,nearby,
+                        Page.FILES -> FilesPage(t,files,kind,language,foreground,secondary,surface,dark,nearby,
                             { kindName=it.name }, { picker.launch(arrayOf("*/*")) }, { files.remove(it) },
                             { files.clear() }, { onShare(files.toList()) },
                             { files.forEach { file -> nearby.sendFile(file.uri, file.name) } })
-                        Page.TRANSFERS -> TransfersPage(t,foreground,secondary,surface,nearby,saveReceived)
+                        Page.TRANSFERS -> TransfersPage(t,language,foreground,secondary,surface,nearby,saveReceived)
                         Page.SETTINGS -> SettingsPage(t,language,dark,foreground,secondary,surface,
                             { language=it }, { dark=it })
                     }
@@ -214,7 +219,7 @@ private fun MomoShare(nearby: NearbyManager, onShare:(List<ShareFile>)->Unit) {
 }
 
 @Composable
-private fun HomePage(t:Labels,files:List<ShareFile>,fg:Color,sub:Color,surface:Color,dark:Boolean,
+private fun HomePage(t:Labels,files:List<ShareFile>,receivedCount:Int,language:String,fg:Color,sub:Color,surface:Color,dark:Boolean,
     nearby:NearbyManager,onAdvertise:()->Unit,onDiscover:()->Unit,pick:()->Unit,share:()->Unit,openFiles:()->Unit) {
     Column(Modifier.padding(horizontal=18.dp),verticalArrangement=Arrangement.spacedBy(15.dp)) {
         Card(shape=RoundedCornerShape(28.dp),colors=CardDefaults.cardColors(containerColor=surface),modifier=Modifier.fillMaxWidth()) {
@@ -235,11 +240,11 @@ private fun HomePage(t:Labels,files:List<ShareFile>,fg:Color,sub:Color,surface:C
         }
         Row(horizontalArrangement=Arrangement.spacedBy(12.dp)) {
             StatCard(t.selected,files.size.toString(),surface,fg,sub,Modifier.weight(1f))
-            StatCard(t.transfers,"—",surface,fg,sub,Modifier.weight(1f))
+            StatCard(tr(language,"Received","လက်ခံရရှိ","受信済み"),receivedCount.toString(),surface,fg,sub,Modifier.weight(1f))
         }
-        Text(t.nearby.uppercase(),color=sub,fontSize=10.sp,fontWeight=FontWeight.Bold,letterSpacing=1.3.sp)
-        NearbyPanel(nearby,fg,sub,surface,onAdvertise,onDiscover)
-        Text(t.files.uppercase(),color=sub,fontSize=10.sp,fontWeight=FontWeight.Bold,letterSpacing=1.3.sp)
+        Text(tr(language,"CONNECT DEVICES","ဖုန်းချိတ်ဆက်ရန်","デバイス接続").uppercase(),color=sub,fontSize=10.sp,fontWeight=FontWeight.Bold,letterSpacing=1.3.sp)
+        NearbyPanel(nearby,language,fg,sub,surface,onAdvertise,onDiscover)
+        Text(tr(language,"READY TO SHARE","မျှဝေရန်အသင့်","共有の準備").uppercase(),color=sub,fontSize=10.sp,fontWeight=FontWeight.Bold,letterSpacing=1.3.sp)
         Card(colors=CardDefaults.cardColors(containerColor=surface),shape=RoundedCornerShape(22.dp)) {
             Column(Modifier.padding(17.dp)) {
                 Text(if(files.isEmpty()) t.empty else files.size.toString()+" • "+t.selected,color=fg,fontWeight=FontWeight.SemiBold)
@@ -270,7 +275,7 @@ private fun StatCard(label:String,value:String,surface:Color,fg:Color,sub:Color,
 }
 
 @Composable
-private fun FilesPage(t:Labels,files:List<ShareFile>,kind:Kind,fg:Color,sub:Color,surface:Color,dark:Boolean,
+private fun FilesPage(t:Labels,files:List<ShareFile>,kind:Kind,language:String,fg:Color,sub:Color,surface:Color,dark:Boolean,
     nearby:NearbyManager,setKind:(Kind)->Unit,pick:()->Unit,remove:(ShareFile)->Unit,clear:()->Unit,share:()->Unit,sendNearby:()->Unit) {
     val filtered=files.filter { f -> when(kind) {
         Kind.ALL -> true
@@ -281,7 +286,7 @@ private fun FilesPage(t:Labels,files:List<ShareFile>,kind:Kind,fg:Color,sub:Colo
     } }
     Column(Modifier.padding(horizontal=18.dp),verticalArrangement=Arrangement.spacedBy(13.dp)) {
         Text(t.files,color=fg,fontSize=25.sp,fontWeight=FontWeight.ExtraBold)
-        Text(files.size.toString()+" "+t.selected.lowercase(),color=sub,fontSize=12.sp)
+        Text(files.size.toString()+" "+t.selected.lowercase()+"  •  "+sizeText(files.mapNotNull { it.bytes }.sum()),color=sub,fontSize=12.sp)
         Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
             listOf(Kind.ALL to t.all,Kind.IMAGE to t.images,Kind.VIDEO to t.videos,Kind.DOC to t.docs,Kind.OTHER to t.other).forEach { (item,title) ->
                 val active=kind==item
@@ -320,7 +325,7 @@ private fun FilesPage(t:Labels,files:List<ShareFile>,kind:Kind,fg:Color,sub:Colo
             }
             if (nearby.connectedPeer.value != null) {
                 Button(onClick=sendNearby,modifier=Modifier.fillMaxWidth(),colors=ButtonDefaults.buttonColors(containerColor=mint)) {
-                    Text("Send selected files to connected device",color=ink,fontWeight=FontWeight.Bold)
+                    Text(tr(language,"Send to connected device","ချိတ်ဆက်ထားသောဖုန်းသို့ ပို့ရန်","接続済みデバイスに送信"),color=ink,fontWeight=FontWeight.Bold)
                 }
             }
         }
@@ -329,7 +334,7 @@ private fun FilesPage(t:Labels,files:List<ShareFile>,kind:Kind,fg:Color,sub:Colo
 
 @Composable
 private fun TransfersPage(
-    t:Labels,fg:Color,sub:Color,surface:Color,nearby:NearbyManager,onSave:(ReceivedShareFile)->Unit
+    t:Labels,language:String,fg:Color,sub:Color,surface:Color,nearby:NearbyManager,onSave:(ReceivedShareFile)->Unit
 ) {
     Column(Modifier.padding(horizontal=18.dp),verticalArrangement=Arrangement.spacedBy(14.dp)) {
         Text(t.transfers,color=fg,fontSize=25.sp,fontWeight=FontWeight.ExtraBold)
@@ -351,7 +356,7 @@ private fun TransfersPage(
                 }
             }
         } else {
-            Text("Received files",color=fg,fontWeight=FontWeight.Bold)
+            Text(tr(language,"Received files","လက်ခံရရှိသောဖိုင်များ","受信したファイル"),color=fg,fontWeight=FontWeight.Bold)
             nearby.receivedFiles.forEach { received ->
                 Card(colors=CardDefaults.cardColors(containerColor=surface),shape=RoundedCornerShape(18.dp)) {
                     Row(Modifier.fillMaxWidth().padding(13.dp),verticalAlignment=Alignment.CenterVertically) {
@@ -360,7 +365,7 @@ private fun TransfersPage(
                             Text(sizeText(received.file.length()),color=sub,fontSize=10.sp)
                         }
                         Button(onClick={onSave(received)},colors=ButtonDefaults.buttonColors(containerColor=lilac)) {
-                            Text("Save",color=ink)
+                            Text(tr(language,"Save","သိမ်းရန်","保存"),color=ink)
                         }
                     }
                 }
@@ -400,8 +405,8 @@ private fun SettingsPage(t:Labels,language:String,dark:Boolean,fg:Color,sub:Colo
         Card(colors=CardDefaults.cardColors(containerColor=surface),shape=RoundedCornerShape(22.dp)) {
             Column(Modifier.padding(18.dp)) {
                 Text("Momo And Mimi Share",color=fg,fontWeight=FontWeight.Bold)
-                Text("Version 0.3.1 • Android",color=sub,fontSize=11.sp)
-                Text("Kotlin • Jetpack Compose",color=sub,fontSize=11.sp)
+                Text("Version 0.4.0 • Android",color=sub,fontSize=11.sp)
+                Text(tr(language,"Offline-ready • Nearby Connections","အင်တာနက်မလိုသော မျှဝေမှု • Nearby ချိတ်ဆက်မှု","オフライン対応 • Nearby 接続"),color=sub,fontSize=11.sp)
             }
         }
     }
@@ -458,7 +463,7 @@ private fun nearbyPermissions(): Array<String> = when {
 
 @Composable
 private fun NearbyPanel(
-    nearby: NearbyManager, fg: Color, sub: Color, surface: Color,
+    nearby: NearbyManager, language:String, fg: Color, sub: Color, surface: Color,
     onAdvertise: () -> Unit, onDiscover: () -> Unit
 ) {
     val request = nearby.pendingRequest.value
@@ -467,49 +472,49 @@ private fun NearbyPanel(
             Text(nearby.status.value, color = fg, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = onAdvertise, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = lilac)) {
-                    Text("Make visible", color = ink, fontSize = 11.sp)
+                    Text(tr(language,"Make visible","အခြားဖုန်းများမြင်နိုင်ရန်","この端末を公開"), color = ink, fontSize = 11.sp)
                 }
                 OutlinedButton(onClick = onDiscover, modifier = Modifier.weight(1f)) {
-                    Text("Find devices", color = fg, fontSize = 11.sp)
+                    Text(tr(language,"Find devices","ဖုန်းများရှာရန်","デバイスを検索"), color = fg, fontSize = 11.sp)
                 }
             }
             if (nearby.peers.isEmpty()) {
-                Text("No devices found yet. Open this app on both phones.", color = sub, fontSize = 11.sp)
+                Text(tr(language,"No devices found yet. Open this app on both phones.","ဖုန်းနှစ်လုံးစလုံးတွင် App ကိုဖွင့်ထားပါ။","両方の端末でアプリを開いてください。"), color = sub, fontSize = 11.sp)
             } else {
                 nearby.peers.forEach { peer ->
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(peer.name, color = fg, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
-                            Text("Nearby device", color = sub, fontSize = 10.sp)
+                            Text(tr(language,"Nearby device","အနီးအနားကိရိယာ","近くのデバイス"), color = sub, fontSize = 10.sp)
                         }
                         Button(onClick = { nearby.connect(peer, Build.MODEL ?: "Momo Mimi Phone") },
                             colors = ButtonDefaults.buttonColors(containerColor = lilac)) {
-                            Text("Connect", color = ink, fontSize = 10.sp)
+                            Text(tr(language,"Connect","ချိတ်ဆက်ရန်","接続"), color = ink, fontSize = 10.sp)
                         }
                     }
                 }
             }
             if (nearby.connectedPeer.value != null) {
                 OutlinedButton(onClick = { nearby.disconnect() }, modifier = Modifier.fillMaxWidth()) {
-                    Text("Disconnect", color = fg)
+                    Text(tr(language,"Disconnect","ချိတ်ဆက်မှုဖြုတ်ရန်","切断"), color = fg)
                 }
             }
-            Text("Compare the verification code on both phones before accepting a connection.", color = sub, fontSize = 10.sp)
+            Text(tr(language,"Compare the verification code on both phones before accepting a connection.","လက်ခံမီ ဖုန်းနှစ်လုံးရှိ အတည်ပြုကုဒ် တူညီကြောင်း စစ်ဆေးပါ။","接続を許可する前に両端末の認証コードを確認してください。"), color = sub, fontSize = 10.sp)
         }
     }
     if (request != null) {
         AlertDialog(
             onDismissRequest = { nearby.rejectRequest() },
-            title = { Text("Connection request") },
+            title = { Text(tr(language,"Connection request","ချိတ်ဆက်ရန် တောင်းဆိုမှု","接続リクエスト")) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(request.name + " wants to connect.")
-                    Text("Verify this code on both devices:", fontSize = 12.sp)
+                    Text(request.name + tr(language," wants to connect."," က ချိတ်ဆက်လိုပါသည်။"," から接続リクエストがあります。"))
+                    Text(tr(language,"Verify this code on both devices:","ဖုန်းနှစ်လုံးရှိ ကုဒ်တူညီကြောင်း စစ်ဆေးပါ။","両方の端末でこのコードを確認してください:"), fontSize = 12.sp)
                     Text(request.digits, fontSize = 24.sp, fontWeight = FontWeight.Bold)
                 }
             },
-            confirmButton = { TextButton(onClick = { nearby.acceptRequest() }) { Text("Accept") } },
-            dismissButton = { TextButton(onClick = { nearby.rejectRequest() }) { Text("Decline") } }
+            confirmButton = { TextButton(onClick = { nearby.acceptRequest() }) { Text(tr(language,"Accept","လက်ခံမည်","承認")) } },
+            dismissButton = { TextButton(onClick = { nearby.rejectRequest() }) { Text(tr(language,"Decline","ငြင်းပယ်မည်","拒否")) } }
         )
     }
 }
