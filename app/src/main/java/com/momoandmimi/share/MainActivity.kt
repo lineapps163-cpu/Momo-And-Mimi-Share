@@ -112,6 +112,23 @@ private fun labels(language:String): Labels = when(language) {
 private fun MomoShare(nearby: NearbyManager, onShare:(List<ShareFile>)->Unit) {
     val files = remember { mutableStateListOf<ShareFile>() }
     val context = LocalContext.current
+    var pendingSave by remember { mutableStateOf<ReceivedShareFile?>(null) }
+    val saveReceivedLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { destination ->
+        val received = pendingSave
+        if (destination != null && received != null) {
+            runCatching {
+                context.contentResolver.openOutputStream(destination)?.use { output ->
+                    received.file.inputStream().use { input -> input.copyTo(output) }
+                } ?: error("Unable to create destination file")
+            }.onSuccess { nearby.removeReceived(received) }
+                .onFailure { nearby.status.value = "Save failed: " + (it.localizedMessage ?: "unknown error") }
+        }
+        pendingSave = null
+    }
+    val saveReceived: (ReceivedShareFile) -> Unit = { received ->
+        pendingSave = received
+        saveReceivedLauncher.launch(received.name)
+    }
     var pendingNearbyAction by remember { mutableStateOf<String?>(null) }
     val nearbyPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
         val action = pendingNearbyAction
@@ -175,10 +192,11 @@ private fun MomoShare(nearby: NearbyManager, onShare:(List<ShareFile>)->Unit) {
                         Page.HOME -> HomePage(t,files,foreground,secondary,surface,dark,nearby,
                             { runNearbyAction("advertise") }, { runNearbyAction("discover") },
                             { picker.launch(arrayOf("*/*")) }, { onShare(files.toList()) }, { pageName=Page.FILES.name })
-                        Page.FILES -> FilesPage(t,files,kind,foreground,secondary,surface,dark,
+                        Page.FILES -> FilesPage(t,files,kind,foreground,secondary,surface,dark,nearby,
                             { kindName=it.name }, { picker.launch(arrayOf("*/*")) }, { files.remove(it) },
-                            { files.clear() }, { onShare(files.toList()) })
-                        Page.TRANSFERS -> TransfersPage(t,foreground,secondary,surface)
+                            { files.clear() }, { onShare(files.toList()) },
+                            { files.forEach { file -> nearby.sendFile(file.uri, file.name) } })
+                        Page.TRANSFERS -> TransfersPage(t,foreground,secondary,surface,nearby,saveReceived)
                         Page.SETTINGS -> SettingsPage(t,language,dark,foreground,secondary,surface,
                             { language=it }, { dark=it })
                     }
@@ -254,7 +272,7 @@ private fun StatCard(label:String,value:String,surface:Color,fg:Color,sub:Color,
 
 @Composable
 private fun FilesPage(t:Labels,files:List<ShareFile>,kind:Kind,fg:Color,sub:Color,surface:Color,dark:Boolean,
-    setKind:(Kind)->Unit,pick:()->Unit,remove:(ShareFile)->Unit,clear:()->Unit,share:()->Unit) {
+    nearby:NearbyManager,setKind:(Kind)->Unit,pick:()->Unit,remove:(ShareFile)->Unit,clear:()->Unit,share:()->Unit,sendNearby:()->Unit) {
     val filtered=files.filter { f -> when(kind) {
         Kind.ALL -> true
         Kind.IMAGE -> f.mime?.startsWith("image/")==true
@@ -301,19 +319,52 @@ private fun FilesPage(t:Labels,files:List<ShareFile>,kind:Kind,fg:Color,sub:Colo
                 OutlinedButton(onClick=clear,modifier=Modifier.weight(1f)) { Text(t.clear,color=fg) }
                 Button(onClick=share,modifier=Modifier.weight(1f),colors=ButtonDefaults.buttonColors(containerColor=lilac)) { Text(t.share,color=ink) }
             }
+            if (nearby.connectedPeer.value != null) {
+                Button(onClick=sendNearby,modifier=Modifier.fillMaxWidth(),colors=ButtonDefaults.buttonColors(containerColor=mint)) {
+                    Text("Send selected files to connected device",color=ink,fontWeight=FontWeight.Bold)
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun TransfersPage(t:Labels,fg:Color,sub:Color,surface:Color) {
+private fun TransfersPage(
+    t:Labels,fg:Color,sub:Color,surface:Color,nearby:NearbyManager,onSave:(ReceivedShareFile)->Unit
+) {
     Column(Modifier.padding(horizontal=18.dp),verticalArrangement=Arrangement.spacedBy(14.dp)) {
         Text(t.transfers,color=fg,fontSize=25.sp,fontWeight=FontWeight.ExtraBold)
         Card(colors=CardDefaults.cardColors(containerColor=surface),shape=RoundedCornerShape(24.dp)) {
-            Column(Modifier.fillMaxWidth().padding(27.dp),horizontalAlignment=Alignment.CenterHorizontally) {
-                Text("⇄",color=lilac,fontSize=48.sp); Spacer(Modifier.height(12.dp))
-                Text(t.emptyTransfer,color=fg,fontWeight=FontWeight.Bold,fontSize=17.sp)
-                Text(t.transferInfo,color=sub,fontSize=12.sp,lineHeight=18.sp)
+            Column(Modifier.fillMaxWidth().padding(18.dp),verticalArrangement=Arrangement.spacedBy(9.dp)) {
+                Text(nearby.status.value,color=fg,fontWeight=FontWeight.SemiBold,fontSize=13.sp)
+                if (nearby.transferLabel.value.isNotBlank()) {
+                    LinearProgressIndicator(progress={nearby.transferProgress.value/100f},modifier=Modifier.fillMaxWidth())
+                    Text(nearby.transferLabel.value+" • "+nearby.transferProgress.value+"%",color=sub,fontSize=11.sp)
+                }
+            }
+        }
+        if (nearby.receivedFiles.isEmpty()) {
+            Card(colors=CardDefaults.cardColors(containerColor=surface),shape=RoundedCornerShape(24.dp)) {
+                Column(Modifier.fillMaxWidth().padding(27.dp),horizontalAlignment=Alignment.CenterHorizontally) {
+                    Text("⇄",color=lilac,fontSize=48.sp); Spacer(Modifier.height(12.dp))
+                    Text(t.emptyTransfer,color=fg,fontWeight=FontWeight.Bold,fontSize=17.sp)
+                    Text(t.transferInfo,color=sub,fontSize=12.sp,lineHeight=18.sp)
+                }
+            }
+        } else {
+            Text("Received files",color=fg,fontWeight=FontWeight.Bold)
+            nearby.receivedFiles.forEach { received ->
+                Card(colors=CardDefaults.cardColors(containerColor=surface),shape=RoundedCornerShape(18.dp)) {
+                    Row(Modifier.fillMaxWidth().padding(13.dp),verticalAlignment=Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(received.name,color=fg,fontWeight=FontWeight.SemiBold,fontSize=12.sp)
+                            Text(sizeText(received.file.length()),color=sub,fontSize=10.sp)
+                        }
+                        Button(onClick={onSave(received)},colors=ButtonDefaults.buttonColors(containerColor=lilac)) {
+                            Text("Save",color=ink)
+                        }
+                    }
+                }
             }
         }
     }
@@ -350,7 +401,7 @@ private fun SettingsPage(t:Labels,language:String,dark:Boolean,fg:Color,sub:Colo
         Card(colors=CardDefaults.cardColors(containerColor=surface),shape=RoundedCornerShape(22.dp)) {
             Column(Modifier.padding(18.dp)) {
                 Text("Momo And Mimi Share",color=fg,fontWeight=FontWeight.Bold)
-                Text("Version 0.2.0 • Android",color=sub,fontSize=11.sp)
+                Text("Version 0.3.0 • Android",color=sub,fontSize=11.sp)
                 Text("Kotlin • Jetpack Compose",color=sub,fontSize=11.sp)
             }
         }
