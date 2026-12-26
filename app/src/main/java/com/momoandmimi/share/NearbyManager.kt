@@ -10,6 +10,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import java.io.File
 import java.io.FileOutputStream
+import android.util.Base64
 import java.util.concurrent.Executors
 
 data class NearbyPeer(val id: String, val name: String)
@@ -42,6 +43,9 @@ class NearbyManager(private val context: Context) {
     private var activeMetadataPayloadId: Long? = null
     private var activeEndpointId: String? = null
     private var activeCachedFile: File? = null
+    private val receivedPrefs = context.applicationContext.getSharedPreferences("received_file_history", Context.MODE_PRIVATE)
+
+    init { restoreReceivedFiles() }
 
     private val payloadCallback = object : PayloadCallback() {
         override fun onPayloadReceived(endpointId: String, payload: Payload) {
@@ -62,6 +66,7 @@ class NearbyManager(private val context: Context) {
                         }.onSuccess {
                             main.post {
                                 receivedFiles.add(ReceivedShareFile(System.currentTimeMillis(), name, target))
+                                persistReceivedFiles()
                                 transferProgress.value = 100
                                 transferLabel.value = name
                                 status.value = "Received $name"
@@ -272,6 +277,29 @@ class NearbyManager(private val context: Context) {
     fun removeReceived(file: ReceivedShareFile) {
         receivedFiles.remove(file)
         file.file.delete()
+        persistReceivedFiles()
+    }
+
+    private fun restoreReceivedFiles() {
+        val restored = receivedPrefs.getStringSet("items", emptySet()).orEmpty()
+        restored.forEach { record ->
+            val parts = record.split("\\t", limit = 3)
+            if (parts.size == 3) {
+                val id = parts[0].toLongOrNull()
+                val file = File(context.cacheDir, parts[1])
+                val name = runCatching { Base64.decode(parts[2], Base64.NO_WRAP).toString(Charsets.UTF_8) }.getOrNull()
+                if (id != null && name != null && file.isFile) receivedFiles.add(ReceivedShareFile(id, name, file))
+            }
+        }
+        receivedFiles.sortByDescending { it.id }
+        persistReceivedFiles()
+    }
+
+    private fun persistReceivedFiles() {
+        val records = receivedFiles.filter { it.file.isFile }.map { item ->
+            item.id.toString() + "\\t" + item.file.name + "\\t" + Base64.encodeToString(item.name.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
+        }.toSet()
+        receivedPrefs.edit().putStringSet("items", records).apply()
     }
 
     fun stopDiscovery() {
