@@ -177,12 +177,17 @@ class NearbyManager(private val context: Context) {
         val advertising = AdvertisingOptions.Builder().setStrategy(Strategy.P2P_CLUSTER).build()
         val discovery = DiscoveryOptions.Builder().setStrategy(Strategy.P2P_CLUSTER).build()
         client.startAdvertising(deviceName, SERVICE_ID, lifecycleCallback, advertising)
-            .addOnFailureListener { failure -> main.post { status.value = "Visibility could not start: ${'
-        status.value = "Requesting connection to ${peer.name}…"
-        client.requestConnection(deviceName, peer.id, lifecycleCallback)
-            .addOnFailureListener { status.value = "Connection request failed: ${it.localizedMessage ?: "unknown error"}" }
+            .addOnFailureListener { failure -> main.post { status.value = "Visibility could not start: " + (failure.localizedMessage ?: "unknown error") } }
+        client.startDiscovery(SERVICE_ID, discoveryCallback, discovery)
+            .addOnSuccessListener { main.post { status.value = "Visible and searching for nearby devices" } }
+            .addOnFailureListener { failure -> main.post { status.value = "Search could not start: " + (failure.localizedMessage ?: "unknown error") } }
     }
 
+    fun connect(peer: NearbyPeer, deviceName: String) {
+        status.value = "Requesting connection to " + peer.name + "…"
+        client.requestConnection(deviceName, peer.id, lifecycleCallback)
+            .addOnFailureListener { status.value = "Connection request failed: " + (it.localizedMessage ?: "unknown error") }
+    }
     fun acceptRequest() {
         val request = pendingRequest.value ?: return
         client.acceptConnection(request.id, payloadCallback)
