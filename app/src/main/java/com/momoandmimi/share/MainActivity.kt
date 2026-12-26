@@ -372,7 +372,7 @@ private fun TransfersPage(
                             Text(received.name,color=fg,fontWeight=FontWeight.SemiBold,fontSize=12.sp)
                             Text(sizeText(received.file.length()),color=sub,fontSize=10.sp)
                         }
-                        TextButton(onClick={ { nearby.removeReceived(received) } }) {
+                        TextButton(onClick={ nearby.removeReceived(received) }) {
                             Text(tr(language,"Remove","ဖယ်ရှား","削除"),color=sub,fontSize=10.sp)
                         }
                         Button(onClick={onSave(received)},colors=ButtonDefaults.buttonColors(containerColor=lilac)) {
