@@ -1,35 +1,25 @@
 package com.momoandmimi.share
 
+import android.content.ClipData
+import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.provider.OpenableColumns
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.runtime.remember
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -38,110 +28,129 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
+private data class ShareFile(val uri: Uri, val name: String, val bytes: Long?, val mime: String?)
+private enum class Page { HOME, FILES, TRANSFERS, SETTINGS }
+private enum class Kind { ALL, IMAGE, VIDEO, DOC, OTHER }
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { MomoMimiShareApp() }
+        currentResolver = contentResolver
+        setContent { MomoShare { shareFiles(it) } }
+    }
+
+    private fun shareFiles(files: List<ShareFile>) {
+        if (files.isEmpty()) return
+        val uris = ArrayList(files.map { it.uri })
+        val intent = if (uris.size == 1) Intent(Intent.ACTION_SEND).apply {
+            type = contentResolver.getType(uris[0]) ?: "*/*"
+            putExtra(Intent.EXTRA_STREAM, uris[0])
+        } else Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+            type = "*/*"
+            putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+        }
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        val clip = ClipData.newUri(contentResolver, "Momo And Mimi Share", uris.first())
+        uris.drop(1).forEach { clip.addItem(ClipData.Item(it)) }
+        intent.clipData = clip
+        startActivity(Intent.createChooser(intent, "Share with"))
     }
 }
 
-@Composable
-private fun MomoMimiShareApp() {
-    val selectedFiles = remember { mutableStateListOf<String>() }
-    val picker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenMultipleDocuments()
-    ) { uris: List<Uri> ->
-        selectedFiles.clear()
-        selectedFiles.addAll(uris.map { it.lastPathSegment?.substringAfterLast('/') ?: "Selected file" })
-    }
-    ShareHome(
-        selectedFiles = selectedFiles,
-        onChooseFiles = { picker.launch(arrayOf("*/*")) },
-        onClearFiles = { selectedFiles.clear() }
-    )
+private val ink = Color(0xFF0B1020)
+private val panelDark = Color(0xFF151E35)
+private val raised = Color(0xFF263250)
+private val lilac = Color(0xFFB6A5FF)
+private val mint = Color(0xFF75E4C8)
+private val paper = Color(0xFFF7F5FF)
+
+private data class Labels(
+    val home:String,val files:String,val transfers:String,val settings:String,val greeting:String,
+    val tagline:String,val description:String,val choose:String,val share:String,val selected:String,
+    val clear:String,val nearby:String,val nearbyInfo:String,val emptyTransfer:String,val transferInfo:String,
+    val language:String,val theme:String,val dark:String,val light:String,val all:String,val images:String,
+    val videos:String,val docs:String,val other:String,val empty:String,val ready:String
+)
+
+private fun labels(language:String): Labels = when(language) {
+    "မြန်မာ" -> Labels("ပင်မ","ဖိုင်များ","လွှဲပြောင်းမှု","ဆက်တင်","မင်္ဂလာပါ!",
+        "MOMO & MIMI SHARE • SIMPLE • SECURE","မျှဝေလိုသော ဓာတ်ပုံ၊ ဗီဒီယိုနှင့် ဖိုင်များကို ရွေးချယ်ပါ။",
+        "ဖိုင်ရွေးရန်","မျှဝေရန်","ရွေးထားသောဖိုင်","အားလုံးဖယ်ရှားရန်","အနီးအနားကိရိယာများ",
+        "ဖုန်းအချင်းချင်း တိုက်ရိုက်ချိတ်ဆက်မှုကို ဆက်လက်တည်ဆောက်နေပါသည်။",
+        "လွှဲပြောင်းမှု မရှိသေးပါ","Offline Transfer နှင့် QR ချိတ်ဆက်မှုကို နောက်အဆင့်တွင် ထည့်သွင်းမည်။",
+        "ဘာသာစကား","အသွင်အပြင်","အမှောင်","အလင်း","အားလုံး","ဓာတ်ပုံ","ဗီဒီယို","စာရွက်စာတမ်း","အခြား","ဖိုင်မရွေးရသေးပါ","အသင့်ဖြစ်ပြီ")
+    "日本語" -> Labels("ホーム","ファイル","転送","設定","こんにちは！",
+        "MOMO & MIMI SHARE • SIMPLE • SECURE","共有したい写真、動画、ファイルを選択してください。",
+        "ファイルを選択","共有","選択済み","選択をクリア","近くのデバイス",
+        "端末間の直接接続機能を開発中です。","転送履歴はありません",
+        "オフライン転送とQR接続は次の開発段階で追加します。","言語","外観","ダーク","ライト",
+        "すべて","画像","動画","書類","その他","ファイルが選択されていません","準備完了")
+    else -> Labels("Home","Files","Transfers","Settings","Hello there!",
+        "MOMO & MIMI SHARE • SIMPLE • SECURE","Choose photos, videos and documents you want to share.",
+        "Choose files","Share files","Selected files","Clear selection","Nearby devices",
+        "Direct phone-to-phone connection is in development.","No transfers yet",
+        "Offline transfer and QR pairing are planned for the next development phase.",
+        "Language","Appearance","Dark","Light","All","Images","Videos","Documents","Other",
+        "No files selected yet","Ready")
 }
 
-private val Ink = Color(0xFF101426)
-private val Panel = Color(0xFF1B2340)
-private val Lavender = Color(0xFF9B8CFF)
-private val Mint = Color(0xFF6FE0C1)
-private val SoftWhite = Color(0xFFF4F3FF)
-
 @Composable
-private fun ShareHome(
-    selectedFiles: List<String>,
-    onChooseFiles: () -> Unit,
-    onClearFiles: () -> Unit
-) {
-    MaterialTheme {
-        Surface(modifier = Modifier.fillMaxSize(), color = Ink) {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Brush.verticalGradient(listOf(Color(0xFF20294A), Ink, Color(0xFF11182B))))
-                    .padding(horizontal = 20.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-                item {
-                    Spacer(Modifier.height(24.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            modifier = Modifier
-                                .background(Brush.linearGradient(listOf(Lavender, Mint)), CircleShape)
-                                .padding(horizontal = 15.dp, vertical = 12.dp)
-                        ) { Text("M&M", color = Ink, fontWeight = FontWeight.Black) }
-                        Column(Modifier.padding(start = 12.dp)) {
-                            Text("Momo And Mimi", color = SoftWhite, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                            Text("SHARE • SIMPLE • PRIVATE", color = Mint, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
-                        }
+private fun MomoShare(onShare:(List<ShareFile>)->Unit) {
+    val files = remember { mutableStateListOf<ShareFile>() }
+    var pageName by rememberSaveable { mutableStateOf(Page.HOME.name) }
+    var language by rememberSaveable { mutableStateOf("English") }
+    var dark by rememberSaveable { mutableStateOf(true) }
+    var kindName by rememberSaveable { mutableStateOf(Kind.ALL.name) }
+    val page = Page.valueOf(pageName)
+    val kind = Kind.valueOf(kindName)
+    val t = labels(language)
+    val background = if (dark) ink else Color(0xFFF1F2F8)
+    val surface = if (dark) panelDark else Color.White
+    val foreground = if (dark) paper else Color(0xFF172039)
+    val secondary = if (dark) Color(0xFFAAB4CE) else Color(0xFF66718A)
+    val scheme = if (dark) darkColorScheme(primary=lilac, secondary=mint, background=background, surface=surface, onBackground=foreground, onSurface=foreground)
+        else lightColorScheme(primary=Color(0xFF6652C8), secondary=Color(0xFF168C77), background=background, surface=surface, onBackground=foreground, onSurface=foreground)
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        uris.forEach { uri ->
+            if (files.none { it.uri == uri }) {
+                val meta = fileMetadata(uri)
+                files.add(ShareFile(uri, meta.first, meta.second, runCatching { uriMime(uri) }.getOrNull()))
+            }
+        }
+        pageName = Page.FILES.name
+    }
+    MaterialTheme(colorScheme=scheme) {
+        Surface(Modifier.fillMaxSize(), color=background) {
+            Column(Modifier.fillMaxSize()) {
+                Row(Modifier.fillMaxWidth().padding(horizontal=20.dp, vertical=17.dp), verticalAlignment=Alignment.CenterVertically) {
+                    Box(Modifier.size(47.dp).background(Brush.linearGradient(listOf(lilac,mint)), RoundedCornerShape(16.dp)), contentAlignment=Alignment.Center) {
+                        Text("M&M", color=ink, fontWeight=FontWeight.Black, fontSize=15.sp)
                     }
+                    Column(Modifier.weight(1f).padding(start=12.dp)) {
+                        Text("Momo And Mimi", color=foreground, fontSize=19.sp, fontWeight=FontWeight.Bold)
+                        Text(t.tagline, color=secondary, fontSize=8.sp, letterSpacing=1.sp)
+                    }
+                    Text("● " + t.ready, color=mint, fontSize=10.sp, fontWeight=FontWeight.Bold)
                 }
-                item {
-                    Card(shape = RoundedCornerShape(28.dp), colors = CardDefaults.cardColors(containerColor = Panel), modifier = Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(22.dp)) {
-                            Text("Share without limits", color = SoftWhite, fontSize = 25.sp, fontWeight = FontWeight.Bold)
-                            Spacer(Modifier.height(8.dp))
-                            Text("A simple place to start sending photos, videos and documents between nearby devices.", color = Color(0xFFB8C0D9), fontSize = 14.sp, lineHeight = 21.sp)
-                            Spacer(Modifier.height(18.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                FeaturePill("OFFLINE READY")
-                                FeaturePill("MULTI-FILE")
-                            }
-                        }
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                    when(page) {
+                        Page.HOME -> HomePage(t,files,foreground,secondary,surface,dark,
+                            { picker.launch(arrayOf("*/*")) }, { onShare(files.toList()) }, { pageName=Page.FILES.name })
+                        Page.FILES -> FilesPage(t,files,kind,foreground,secondary,surface,dark,
+                            { kindName=it.name }, { picker.launch(arrayOf("*/*")) }, { files.remove(it) },
+                            { files.clear() }, { onShare(files.toList()) })
+                        Page.TRANSFERS -> TransfersPage(t,foreground,secondary,surface)
+                        Page.SETTINGS -> SettingsPage(t,language,dark,foreground,secondary,surface,
+                            { language=it }, { dark=it })
                     }
+                    Spacer(Modifier.height(22.dp))
                 }
-                item {
-                    Text("GET STARTED", color = Mint, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
-                    Card(shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = Panel), modifier = Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(18.dp)) {
-                            Text("Choose files to share", color = SoftWhite, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                            Text("Select multiple files in one go.", color = Color(0xFFB8C0D9), fontSize = 13.sp)
-                            Spacer(Modifier.height(16.dp))
-                            Button(onClick = onChooseFiles, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Lavender), shape = RoundedCornerShape(16.dp)) {
-                                Text("＋  Select files", color = Ink, fontWeight = FontWeight.Bold)
-                            }
-                            if (selectedFiles.isNotEmpty()) {
-                                Spacer(Modifier.height(12.dp))
-                                Text("${selectedFiles.size} file(s) selected", color = Mint, fontWeight = FontWeight.SemiBold)
-                                selectedFiles.take(5).forEach { name -> Text("•  $name", color = SoftWhite, fontSize = 12.sp) }
-                                if (selectedFiles.size > 5) Text("and ${selectedFiles.size - 5} more…", color = Color.LightGray, fontSize = 12.sp)
-                                OutlinedButton(onClick = onClearFiles) { Text("Clear selection", color = SoftWhite) }
-                            }
-                        }
+                NavigationBar(containerColor=surface) {
+                    listOf(Page.HOME to t.home,Page.FILES to t.files,Page.TRANSFERS to t.transfers,Page.SETTINGS to t.settings).forEach { (destination,title) ->
+                        NavigationBarItem(selected=page==destination,onClick={pageName=destination.name},
+                            icon={Text(when(destination){Page.HOME->"⌂";Page.FILES->"▤";Page.TRANSFERS->"⇄";Page.SETTINGS->"⚙"},fontSize=20.sp)},
+                            label={Text(title,fontSize=10.sp)})
                     }
-                }
-                item {
-                    Card(shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = Panel.copy(alpha = 0.88f)), modifier = Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(18.dp)) {
-                            Text("Coming next", color = SoftWhite, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                            Spacer(Modifier.height(10.dp))
-                            Text("• Nearby device discovery", color = Color(0xFFB8C0D9), fontSize = 13.sp)
-                            Text("• QR code pairing", color = Color(0xFFB8C0D9), fontSize = 13.sp)
-                            Text("• Fast peer-to-peer transfer", color = Color(0xFFB8C0D9), fontSize = 13.sp)
-                            Text("• Transfer progress and history", color = Color(0xFFB8C0D9), fontSize = 13.sp)
-                        }
-                    }
-                    Spacer(Modifier.height(28.dp))
                 }
             }
         }
@@ -149,8 +158,204 @@ private fun ShareHome(
 }
 
 @Composable
-private fun FeaturePill(label: String) {
-    Box(Modifier.background(Color(0xFF303A5C), RoundedCornerShape(50)).padding(horizontal = 12.dp, vertical = 7.dp)) {
-        Text(label, color = Mint, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
+private fun HomePage(t:Labels,files:List<ShareFile>,fg:Color,sub:Color,surface:Color,dark:Boolean,
+    pick:()->Unit,share:()->Unit,openFiles:()->Unit) {
+    Column(Modifier.padding(horizontal=18.dp),verticalArrangement=Arrangement.spacedBy(15.dp)) {
+        Card(shape=RoundedCornerShape(28.dp),colors=CardDefaults.cardColors(containerColor=surface),modifier=Modifier.fillMaxWidth()) {
+            Column(Modifier.background(Brush.linearGradient(if(dark) listOf(Color(0xFF302B5D),Color(0xFF173C4B)) else listOf(Color(0xFFE8E2FF),Color(0xFFDDF8F0))).padding(22.dp)) {
+                Text(t.greeting,color=fg,fontSize=27.sp,fontWeight=FontWeight.ExtraBold)
+                Spacer(Modifier.height(8.dp))
+                Text(t.description,color=sub,fontSize=13.sp,lineHeight=19.sp)
+                Spacer(Modifier.height(18.dp))
+                Row(verticalAlignment=Alignment.CenterVertically) {
+                    MiniPill("✦  PRIVATE",dark); Spacer(Modifier.width(8.dp)); MiniPill("◉  OFFLINE-READY",dark)
+                }
+                Spacer(Modifier.height(20.dp))
+                Button(onClick=pick,modifier=Modifier.fillMaxWidth().height(52.dp),shape=RoundedCornerShape(16.dp),
+                    colors=ButtonDefaults.buttonColors(containerColor=lilac)) {
+                    Text("＋  " + t.choose,color=ink,fontWeight=FontWeight.Bold)
+                }
+            }
+        }
+        Row(horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+            StatCard(t.selected,files.size.toString(),surface,fg,sub,Modifier.weight(1f))
+            StatCard(t.transfers,"—",surface,fg,sub,Modifier.weight(1f))
+        }
+        Text(t.nearby.uppercase(),color=sub,fontSize=10.sp,fontWeight=FontWeight.Bold,letterSpacing=1.3.sp)
+        Card(colors=CardDefaults.cardColors(containerColor=surface),shape=RoundedCornerShape(22.dp)) {
+            Row(Modifier.padding(17.dp),verticalAlignment=Alignment.CenterVertically) {
+                Box(Modifier.size(44.dp).background(if(dark) raised else Color(0xFFEAE7FA),CircleShape),contentAlignment=Alignment.Center) {
+                    Text("⌁",color=lilac,fontSize=25.sp)
+                }
+                Column(Modifier.weight(1f).padding(start=12.dp)) {
+                    Text("Coming soon",color=fg,fontWeight=FontWeight.Bold)
+                    Text(t.nearbyInfo,color=sub,fontSize=11.sp,lineHeight=16.sp)
+                }
+            }
+        }
+        Text(t.files.uppercase(),color=sub,fontSize=10.sp,fontWeight=FontWeight.Bold,letterSpacing=1.3.sp)
+        Card(colors=CardDefaults.cardColors(containerColor=surface),shape=RoundedCornerShape(22.dp)) {
+            Column(Modifier.padding(17.dp)) {
+                Text(if(files.isEmpty()) t.empty else files.size.toString()+" • "+t.selected,color=fg,fontWeight=FontWeight.SemiBold)
+                Spacer(Modifier.height(9.dp))
+                OutlinedButton(onClick=openFiles,modifier=Modifier.fillMaxWidth()) { Text(t.files,color=fg) }
+                if(files.isNotEmpty()) Button(onClick=share,modifier=Modifier.fillMaxWidth(),colors=ButtonDefaults.buttonColors(containerColor=lilac)) {
+                    Text(t.share,color=ink,fontWeight=FontWeight.Bold)
+                }
+            }
+        }
     }
+}
+
+@Composable
+private fun MiniPill(text:String,dark:Boolean) {
+    Box(Modifier.background(if(dark) Color(0x553B4569) else Color(0xAAFFFFFF),CircleShape).padding(horizontal=10.dp,vertical=7.dp)) {
+        Text(text,color=if(dark) paper else Color(0xFF34405D),fontSize=9.sp,fontWeight=FontWeight.SemiBold)
+    }
+}
+@Composable
+private fun StatCard(label:String,value:String,surface:Color,fg:Color,sub:Color,modifier:Modifier) {
+    Card(modifier,colors=CardDefaults.cardColors(containerColor=surface),shape=RoundedCornerShape(20.dp)) {
+        Column(Modifier.padding(16.dp)) {
+            Text("✧",color=lilac,fontSize=21.sp); Text(value,color=fg,fontSize=23.sp,fontWeight=FontWeight.Bold)
+            Text(label,color=sub,fontSize=11.sp)
+        }
+    }
+}
+
+@Composable
+private fun FilesPage(t:Labels,files:List<ShareFile>,kind:Kind,fg:Color,sub:Color,surface:Color,dark:Boolean,
+    setKind:(Kind)->Unit,pick:()->Unit,remove:(ShareFile)->Unit,clear:()->Unit,share:()->Unit) {
+    val filtered=files.filter { f -> when(kind) {
+        Kind.ALL -> true
+        Kind.IMAGE -> f.mime?.startsWith("image/")==true
+        Kind.VIDEO -> f.mime?.startsWith("video/")==true
+        Kind.DOC -> f.mime=="application/pdf" || f.name.substringAfterLast('.', "").lowercase() in listOf("pdf","txt","doc","docx","xls","xlsx","ppt","pptx")
+        Kind.OTHER -> f.mime?.startsWith("image/")!=true && f.mime?.startsWith("video/")!=true && f.mime!="application/pdf"
+    } }
+    Column(Modifier.padding(horizontal=18.dp),verticalArrangement=Arrangement.spacedBy(13.dp)) {
+        Text(t.files,color=fg,fontSize=25.sp,fontWeight=FontWeight.ExtraBold)
+        Text(files.size.toString()+" "+t.selected.lowercase(),color=sub,fontSize=12.sp)
+        Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+            listOf(Kind.ALL to t.all,Kind.IMAGE to t.images,Kind.VIDEO to t.videos,Kind.DOC to t.docs,Kind.OTHER to t.other).forEach { (item,title) ->
+                val active=kind==item
+                Box(Modifier.background(if(active) lilac else surface,RoundedCornerShape(50)).clickable { setKind(item) }.padding(horizontal=14.dp,vertical=9.dp)) {
+                    Text(title,color=if(active) ink else fg,fontSize=11.sp,fontWeight=FontWeight.SemiBold)
+                }
+            }
+        }
+        Button(onClick=pick,modifier=Modifier.fillMaxWidth(),colors=ButtonDefaults.buttonColors(containerColor=lilac)) {
+            Text("＋  "+t.choose,color=ink,fontWeight=FontWeight.Bold)
+        }
+        if(filtered.isEmpty()) {
+            Card(colors=CardDefaults.cardColors(containerColor=surface),shape=RoundedCornerShape(22.dp)) {
+                Column(Modifier.fillMaxWidth().padding(28.dp),horizontalAlignment=Alignment.CenterHorizontally) {
+                    Text("▤",color=lilac,fontSize=38.sp); Text(t.empty,color=fg,fontWeight=FontWeight.Bold); Text(t.description,color=sub,fontSize=12.sp)
+                }
+            }
+        } else {
+            filtered.forEach { file ->
+                Card(colors=CardDefaults.cardColors(containerColor=surface),shape=RoundedCornerShape(18.dp)) {
+                    Row(Modifier.fillMaxWidth().padding(13.dp),verticalAlignment=Alignment.CenterVertically) {
+                        Box(Modifier.size(43.dp).background(if(dark) raised else Color(0xFFEAE7FA),RoundedCornerShape(13.dp)),contentAlignment=Alignment.Center) {
+                            Text(fileGlyph(file.mime),fontSize=17.sp)
+                        }
+                        Column(Modifier.weight(1f).padding(horizontal=11.dp)) {
+                            Text(file.name,color=fg,fontSize=12.sp,fontWeight=FontWeight.SemiBold,maxLines=2)
+                            Text(sizeText(file.bytes),color=sub,fontSize=10.sp)
+                        }
+                        Text("×",color=sub,fontSize=22.sp,modifier=Modifier.clickable { remove(file) }.padding(6.dp))
+                    }
+                }
+            }
+            Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                OutlinedButton(onClick=clear,modifier=Modifier.weight(1f)) { Text(t.clear,color=fg) }
+                Button(onClick=share,modifier=Modifier.weight(1f),colors=ButtonDefaults.buttonColors(containerColor=lilac)) { Text(t.share,color=ink) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TransfersPage(t:Labels,fg:Color,sub:Color,surface:Color) {
+    Column(Modifier.padding(horizontal=18.dp),verticalArrangement=Arrangement.spacedBy(14.dp)) {
+        Text(t.transfers,color=fg,fontSize=25.sp,fontWeight=FontWeight.ExtraBold)
+        Card(colors=CardDefaults.cardColors(containerColor=surface),shape=RoundedCornerShape(24.dp)) {
+            Column(Modifier.fillMaxWidth().padding(27.dp),horizontalAlignment=Alignment.CenterHorizontally) {
+                Text("⇄",color=lilac,fontSize=48.sp); Spacer(Modifier.height(12.dp))
+                Text(t.emptyTransfer,color=fg,fontWeight=FontWeight.Bold,fontSize=17.sp)
+                Text(t.transferInfo,color=sub,fontSize=12.sp,lineHeight=18.sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsPage(t:Labels,language:String,dark:Boolean,fg:Color,sub:Color,surface:Color,
+    setLanguage:(String)->Unit,setDark:(Boolean)->Unit) {
+    Column(Modifier.padding(horizontal=18.dp),verticalArrangement=Arrangement.spacedBy(14.dp)) {
+        Text(t.settings,color=fg,fontSize=25.sp,fontWeight=FontWeight.ExtraBold)
+        Card(colors=CardDefaults.cardColors(containerColor=surface),shape=RoundedCornerShape(22.dp)) {
+            Column(Modifier.padding(18.dp)) {
+                Text(t.language,color=fg,fontWeight=FontWeight.Bold); Spacer(Modifier.height(12.dp))
+                Row(horizontalArrangement=Arrangement.spacedBy(7.dp)) {
+                    listOf("English","မြန်မာ","日本語").forEach { option ->
+                        val active=language==option
+                        Box(Modifier.weight(1f).background(if(active) lilac else if(dark) raised else Color(0xFFEAE7FA),RoundedCornerShape(12.dp))
+                            .clickable { setLanguage(option) }.padding(vertical=11.dp),contentAlignment=Alignment.Center) {
+                            Text(option,color=if(active) ink else fg,fontSize=11.sp,fontWeight=FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+        }
+        Card(colors=CardDefaults.cardColors(containerColor=surface),shape=RoundedCornerShape(22.dp)) {
+            Row(Modifier.fillMaxWidth().padding(18.dp),verticalAlignment=Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(t.theme,color=fg,fontWeight=FontWeight.Bold)
+                    Text(if(dark) t.dark else t.light,color=sub,fontSize=11.sp)
+                }
+                Switch(checked=dark,onCheckedChange=setDark)
+            }
+        }
+        Card(colors=CardDefaults.cardColors(containerColor=surface),shape=RoundedCornerShape(22.dp)) {
+            Column(Modifier.padding(18.dp)) {
+                Text("Momo And Mimi Share",color=fg,fontWeight=FontWeight.Bold)
+                Text("Version 0.2.0 • Android",color=sub,fontSize=11.sp)
+                Text("Kotlin • Jetpack Compose",color=sub,fontSize=11.sp)
+            }
+        }
+    }
+}
+
+private fun uriMime(uri:Uri):String? = currentResolver?.getType(uri)
+private var currentResolver:android.content.ContentResolver? = null
+private fun fileMetadata(uri:Uri):Pair<String,Long?> {
+    var name=uri.lastPathSegment?.substringAfterLast('/') ?: "Selected file"
+    var size:Long?=null
+    runCatching {
+        currentResolver?.query(uri,arrayOf(OpenableColumns.DISPLAY_NAME,OpenableColumns.SIZE),null,null,null)?.use { cursor ->
+            if(cursor.moveToFirst()) {
+                val n=cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                val s=cursor.getColumnIndex(OpenableColumns.SIZE)
+                if(n>=0) name=cursor.getString(n) ?: name
+                if(s>=0 && !cursor.isNull(s)) size=cursor.getLong(s)
+            }
+        }
+    }
+    return name to size
+}
+private fun fileGlyph(mime:String?)=when {
+    mime?.startsWith("image/")==true -> "▧"
+    mime?.startsWith("video/")==true -> "▶"
+    mime?.startsWith("audio/")==true -> "♫"
+    mime=="application/pdf" -> "PDF"
+    else -> "▤"
+}
+private fun sizeText(bytes:Long?):String {
+    if(bytes==null || bytes<0) return "Size unavailable"
+    if(bytes<1024) return bytes.toString()+" B"
+    if(bytes<1024*1024) return "%.1f KB".format(bytes/1024.0)
+    if(bytes<1024L*1024L*1024L) return "%.1f MB".format(bytes/(1024.0*1024.0))
+    return "%.2f GB".format(bytes/(1024.0*1024.0*1024.0))
 }
