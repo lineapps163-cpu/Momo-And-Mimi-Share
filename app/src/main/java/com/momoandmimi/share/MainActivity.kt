@@ -162,7 +162,7 @@ private fun HomePage(t:Labels,files:List<ShareFile>,fg:Color,sub:Color,surface:C
     pick:()->Unit,share:()->Unit,openFiles:()->Unit) {
     Column(Modifier.padding(horizontal=18.dp),verticalArrangement=Arrangement.spacedBy(15.dp)) {
         Card(shape=RoundedCornerShape(28.dp),colors=CardDefaults.cardColors(containerColor=surface),modifier=Modifier.fillMaxWidth()) {
-            Column(Modifier.background(Brush.linearGradient(if(dark) listOf(Color(0xFF302B5D),Color(0xFF173C4B)) else listOf(Color(0xFFE8E2FF),Color(0xFFDDF8F0))).padding(22.dp)) {
+            Column(Modifier.background(Brush.linearGradient(if(dark) listOf(Color(0xFF302B5D),Color(0xFF173C4B)) else listOf(Color(0xFFE8E2FF),Color(0xFFDDF8F0)))).padding(22.dp)) {
                 Text(t.greeting,color=fg,fontSize=27.sp,fontWeight=FontWeight.ExtraBold)
                 Spacer(Modifier.height(8.dp))
                 Text(t.description,color=sub,fontSize=13.sp,lineHeight=19.sp)
