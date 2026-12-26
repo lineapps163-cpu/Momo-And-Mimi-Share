@@ -342,8 +342,16 @@ private fun TransfersPage(
             Column(Modifier.fillMaxWidth().padding(18.dp),verticalArrangement=Arrangement.spacedBy(9.dp)) {
                 Text(nearby.status.value,color=fg,fontWeight=FontWeight.SemiBold,fontSize=13.sp)
                 if (nearby.transferLabel.value.isNotBlank()) {
-                    LinearProgressIndicator(progress={nearby.transferProgress.value/100f},modifier=Modifier.fillMaxWidth())
-                    Text(nearby.transferLabel.value+" • "+nearby.transferProgress.value+"%",color=sub,fontSize=11.sp)
+                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
+                        Text(nearby.transferLabel.value,color=fg,fontSize=12.sp,fontWeight=FontWeight.SemiBold,maxLines=1)
+                        Text(if(nearby.isSending.value) tr(language,"SENDING","ပို့နေသည်","送信中") else tr(language,"LATEST","နောက်ဆုံး","最新"),color=mint,fontSize=9.sp,fontWeight=FontWeight.Bold)
+                    }
+                    LinearProgressIndicator(progress={nearby.transferProgress.value/100f},modifier=Modifier.fillMaxWidth(),color=mint,trackColor=if(fg==paper) raised else Color(0xFFE6E2F2))
+                    Text(nearby.transferProgress.value.toString()+"%",color=sub,fontSize=11.sp)
+                }
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
+                    Text(tr(language,"Waiting in queue","တန်းစီစောင့်ဆိုင်းနေသောဖိုင်","待機中のファイル"),color=sub,fontSize=11.sp)
+                    Text(nearby.queuedCount.value.toString(),color=fg,fontSize=12.sp,fontWeight=FontWeight.Bold)
                 }
             }
         }
@@ -363,6 +371,9 @@ private fun TransfersPage(
                         Column(Modifier.weight(1f)) {
                             Text(received.name,color=fg,fontWeight=FontWeight.SemiBold,fontSize=12.sp)
                             Text(sizeText(received.file.length()),color=sub,fontSize=10.sp)
+                        }
+                        TextButton(onClick={ { nearby.removeReceived(received) } }) {
+                            Text(tr(language,"Remove","ဖယ်ရှား","削除"),color=sub,fontSize=10.sp)
                         }
                         Button(onClick={onSave(received)},colors=ButtonDefaults.buttonColors(containerColor=lilac)) {
                             Text(tr(language,"Save","သိမ်းရန်","保存"),color=ink)
