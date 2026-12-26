@@ -21,7 +21,7 @@ class NearbyManager(context: Context) {
 
     private val payloadCallback = object : PayloadCallback() {
         override fun onPayloadReceived(endpointId: String, payload: Payload) {
-            status.value = "Receiving data from \${endpointId.take(6)}"
+            status.value = "Receiving data from ${endpointId.take(6)}"
         }
         override fun onPayloadTransferUpdate(endpointId: String, update: PayloadTransferUpdate) {
             if (update.status == PayloadTransferUpdate.Status.SUCCESS) status.value = "Data received"
@@ -32,7 +32,7 @@ class NearbyManager(context: Context) {
     private val lifecycleCallback = object : ConnectionLifecycleCallback() {
         override fun onConnectionInitiated(endpointId: String, info: ConnectionInfo) {
             pendingRequest.value = PendingPeerRequest(endpointId, info.endpointName, info.authenticationDigits)
-            status.value = "Connection request: \${info.endpointName}"
+            status.value = "Connection request: ${info.endpointName}"
         }
         override fun onConnectionResult(endpointId: String, result: ConnectionResolution) {
             if (result.status.isSuccess) {
@@ -66,7 +66,7 @@ class NearbyManager(context: Context) {
         val options = AdvertisingOptions.Builder().setStrategy(Strategy.P2P_CLUSTER).build()
         client.startAdvertising(deviceName, SERVICE_ID, lifecycleCallback, options)
             .addOnSuccessListener { status.value = "Visible to nearby Momo And Mimi Share devices" }
-            .addOnFailureListener { status.value = "Could not start visibility: \${it.localizedMessage ?: "unknown error"}" }
+            .addOnFailureListener { status.value = "Could not start visibility: ${it.localizedMessage ?: "unknown error"}" }
     }
 
     fun startDiscovery() {
@@ -75,20 +75,20 @@ class NearbyManager(context: Context) {
         val options = DiscoveryOptions.Builder().setStrategy(Strategy.P2P_CLUSTER).build()
         client.startDiscovery(SERVICE_ID, discoveryCallback, options)
             .addOnSuccessListener { status.value = "Searching for nearby devices" }
-            .addOnFailureListener { status.value = "Search could not start: \${it.localizedMessage ?: "unknown error"}" }
+            .addOnFailureListener { status.value = "Search could not start: ${it.localizedMessage ?: "unknown error"}" }
     }
 
     fun connect(peer: NearbyPeer, deviceName: String) {
-        status.value = "Requesting connection to \${peer.name}…"
+        status.value = "Requesting connection to ${peer.name}…"
         client.requestConnection(deviceName, peer.id, lifecycleCallback)
-            .addOnFailureListener { status.value = "Connection request failed: \${it.localizedMessage ?: "unknown error"}" }
+            .addOnFailureListener { status.value = "Connection request failed: ${it.localizedMessage ?: "unknown error"}" }
     }
 
     fun acceptRequest() {
         val request = pendingRequest.value ?: return
         client.acceptConnection(request.id, payloadCallback)
             .addOnSuccessListener { status.value = "Waiting for the other device to confirm…" }
-            .addOnFailureListener { status.value = "Could not accept: \${it.localizedMessage ?: "unknown error"}" }
+            .addOnFailureListener { status.value = "Could not accept: ${it.localizedMessage ?: "unknown error"}" }
         pendingRequest.value = null
     }
 
