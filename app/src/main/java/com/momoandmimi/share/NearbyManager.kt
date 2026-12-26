@@ -38,6 +38,7 @@ class NearbyManager(private val context: Context) {
     private var sending = false
     private var activeFilePayloadId: Long? = null
     private var activeMetadataPayloadId: Long? = null
+    private var activeEndpointId: String? = null
     private var activeCachedFile: File? = null
 
     private val payloadCallback = object : PayloadCallback() {
@@ -73,6 +74,21 @@ class NearbyManager(private val context: Context) {
         }
 
         override fun onPayloadTransferUpdate(endpointId: String, update: PayloadTransferUpdate) {
+            if (update.payloadId == activeMetadataPayloadId) {
+                when (update.status) {
+                    PayloadTransferUpdate.Status.SUCCESS -> startFilePayload()
+                    PayloadTransferUpdate.Status.FAILURE -> {
+                        status.value = "Could not send file details"
+                        finishOutgoingItem()
+                    }
+                    PayloadTransferUpdate.Status.CANCELED -> {
+                        status.value = "File details transfer canceled"
+                        finishOutgoingItem()
+                    }
+                    else -> Unit
+                }
+                return
+            }
             if (update.payloadId != activeFilePayloadId) return
             val total = update.totalBytes
             transferProgress.value = if (total > 0) ((update.bytesTransferred * 100L) / total).toInt().coerceIn(0, 100) else 0
@@ -196,21 +212,10 @@ class NearbyManager(private val context: Context) {
                 cached
             }.onSuccess { prepared ->
                 activeCachedFile = prepared
+                activeEndpointId = endpoint
                 val metadata = Payload.fromBytes(item.name.toByteArray(Charsets.UTF_8))
                 activeMetadataPayloadId = metadata.id
                 client.sendPayload(endpoint, metadata)
-                    .addOnSuccessListener {
-                        val filePayload = Payload.fromFile(prepared)
-                        activeFilePayloadId = filePayload.id
-                        client.sendPayload(endpoint, filePayload)
-                            .addOnSuccessListener { main.post { status.value = "Sending ${item.name}…" } }
-                            .addOnFailureListener { failure ->
-                                main.post {
-                                    status.value = "Send failed: ${failure.localizedMessage ?: "unknown error"}"
-                                    finishOutgoingItem()
-                                }
-                            }
-                    }
                     .addOnFailureListener { failure ->
                         main.post {
                             status.value = "Could not send file name: ${failure.localizedMessage ?: "unknown error"}"
@@ -226,11 +231,30 @@ class NearbyManager(private val context: Context) {
         }
     }
 
+    private fun startFilePayload() {
+        val prepared = activeCachedFile ?: return
+        val endpoint = activeEndpointId ?: run {
+            finishOutgoingItem()
+            return
+        }
+        val filePayload = Payload.fromFile(prepared)
+        activeFilePayloadId = filePayload.id
+        client.sendPayload(endpoint, filePayload)
+            .addOnSuccessListener { main.post { status.value = "Sending ${transferLabel.value}…" } }
+            .addOnFailureListener { failure ->
+                main.post {
+                    status.value = "Send failed: ${failure.localizedMessage ?: "unknown error"}"
+                    finishOutgoingItem()
+                }
+            }
+    }
+
     private fun finishOutgoingItem() {
         activeCachedFile?.delete()
         activeCachedFile = null
         activeFilePayloadId = null
         activeMetadataPayloadId = null
+        activeEndpointId = null
         sending = false
         if (outgoingQueue.isNotEmpty()) {
             status.value = "Preparing next file…"
