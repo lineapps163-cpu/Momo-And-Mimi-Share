@@ -1,6 +1,9 @@
 package com.momoandmimi.share
 
 import android.content.Context
+import android.bluetooth.BluetoothAdapter
+import android.location.LocationManager
+import android.os.Build
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
@@ -154,7 +157,18 @@ class NearbyManager(private val context: Context) {
         }
     }
 
+    private fun readinessIssue(): String? {
+        if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.R) {
+            val location = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
+            if (location?.isLocationEnabled == false) return "Turn on Location in phone settings, then try again"
+            val bluetooth = BluetoothAdapter.getDefaultAdapter()
+            if (bluetooth != null && !bluetooth.isEnabled) return "Turn on Bluetooth, then try again"
+        }
+        return null
+    }
+
     fun startAdvertising(deviceName: String) {
+        readinessIssue()?.let { status.value = it; return }
         status.value = "Making this phone visible…"
         val options = AdvertisingOptions.Builder().setStrategy(Strategy.P2P_CLUSTER).build()
         client.startAdvertising(deviceName, SERVICE_ID, lifecycleCallback, options)
@@ -163,24 +177,13 @@ class NearbyManager(private val context: Context) {
     }
 
     fun startDiscovery() {
+        readinessIssue()?.let { status.value = it; return }
         peers.clear()
         status.value = "Searching for nearby devices…"
         val options = DiscoveryOptions.Builder().setStrategy(Strategy.P2P_CLUSTER).build()
         client.startDiscovery(SERVICE_ID, discoveryCallback, options)
             .addOnSuccessListener { status.value = "Searching for nearby devices" }
             .addOnFailureListener { status.value = "Search could not start: ${it.localizedMessage ?: "unknown error"}" }
-    }
-
-    fun startQuickConnect(deviceName: String) {
-        peers.clear()
-        status.value = "Making this phone visible and searching nearby…"
-        val advertising = AdvertisingOptions.Builder().setStrategy(Strategy.P2P_CLUSTER).build()
-        val discovery = DiscoveryOptions.Builder().setStrategy(Strategy.P2P_CLUSTER).build()
-        client.startAdvertising(deviceName, SERVICE_ID, lifecycleCallback, advertising)
-            .addOnFailureListener { failure -> main.post { status.value = "Visibility could not start: " + (failure.localizedMessage ?: "unknown error") } }
-        client.startDiscovery(SERVICE_ID, discoveryCallback, discovery)
-            .addOnSuccessListener { main.post { status.value = "Visible and searching for nearby devices" } }
-            .addOnFailureListener { failure -> main.post { status.value = "Search could not start: " + (failure.localizedMessage ?: "unknown error") } }
     }
 
     fun connect(peer: NearbyPeer, deviceName: String) {
