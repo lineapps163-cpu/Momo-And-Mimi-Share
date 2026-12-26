@@ -10,6 +10,8 @@ import android.os.Bundle
 import android.provider.OpenableColumns
 import android.provider.MediaStore
 import android.content.ContentUris
+import android.provider.MediaStore
+import android.content.ContentUris
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -31,10 +33,14 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.painterResource
 import androidx.core.content.ContextCompat
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -233,8 +239,8 @@ private fun MomoShare(nearby: NearbyManager, onShare:(List<ShareFile>)->Unit) {
                         Page.HOME -> HomePage(t,files,nearby.receivedFiles.size,language,foreground,secondary,surface,dark,nearby,
                             { runNearbyAction("advertise") }, { runNearbyAction("discover") },
                             { picker.launch(arrayOf("*/*")) }, { onShare(files.toList()) }, { pageName=Page.FILES.name })
-                        Page.FILES -> FilesPage(t,files,kind,language,foreground,secondary,surface,dark,nearby,
-                            { kindName=it.name }, { picker.launch(arrayOf("*/*")) }, { files.remove(it) },
+                        Page.FILES -> FilesPage(t,files,kind,language,foreground,secondary,surface,dark,nearby,fileMessage,
+                            { kindName=it.name }, { picker.launch(arrayOf("*/*")) }, requestPhoneScan, { files.remove(it) },
                             { files.clear() }, { onShare(files.toList()) },
                             { files.forEach { file -> nearby.sendFile(file.uri, file.name) } })
                         Page.TRANSFERS -> TransfersPage(t,language,foreground,secondary,surface,nearby,saveReceived)
@@ -325,8 +331,9 @@ private fun StatCard(label:String,value:String,surface:Color,fg:Color,sub:Color,
 
 @Composable
 private fun FilesPage(t:Labels,files:List<ShareFile>,kind:Kind,language:String,fg:Color,sub:Color,surface:Color,dark:Boolean,
-    nearby:NearbyManager,setKind:(Kind)->Unit,pick:()->Unit,remove:(ShareFile)->Unit,clear:()->Unit,share:()->Unit,sendNearby:()->Unit) {
-    val filtered=files.filter { f -> when(kind) {
+    nearby:NearbyManager,fileMessage:String,setKind:(Kind)->Unit,pick:()->Unit,scan:()->Unit,remove:(ShareFile)->Unit,clear:()->Unit,share:()->Unit,sendNearby:()->Unit) {
+    var search by rememberSaveable { mutableStateOf("") }
+    val filtered=files.filter { f -> f.name.contains(search,ignoreCase=true) && when(kind) {
         Kind.ALL -> true
         Kind.IMAGE -> f.mime?.startsWith("image/")==true
         Kind.VIDEO -> f.mime?.startsWith("video/")==true
@@ -344,9 +351,18 @@ private fun FilesPage(t:Labels,files:List<ShareFile>,kind:Kind,language:String,f
                 }
             }
         }
-        Button(onClick=pick,modifier=Modifier.fillMaxWidth(),colors=ButtonDefaults.buttonColors(containerColor=lilac)) {
-            Text("＋  "+t.choose,color=ink,fontWeight=FontWeight.Bold)
+        OutlinedTextField(value=search,onValueChange={search=it},modifier=Modifier.fillMaxWidth(),
+            placeholder={Text(tr(language,"Search files on this phone","ဖိုင်အမည်ဖြင့် ရှာရန်","ファイル名で検索"))},
+            singleLine=true,shape=RoundedCornerShape(15.dp))
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+            Button(onClick=scan,modifier=Modifier.weight(1f),colors=ButtonDefaults.buttonColors(containerColor=lilac)) {
+                Text(tr(language,"Scan phone","ဖုန်းထဲမှရှာရန်","端末をスキャン"),color=ink,fontWeight=FontWeight.Bold,fontSize=11.sp)
+            }
+            OutlinedButton(onClick=pick,modifier=Modifier.weight(1f)) {
+                Text(tr(language,"Browse storage","ဖိုင်ရွေးရန်","ストレージ参照"),color=fg,fontSize=11.sp)
+            }
         }
+        if(fileMessage.isNotBlank()) Text(fileMessage,color=sub,fontSize=11.sp)
         if(filtered.isEmpty()) {
             Card(colors=CardDefaults.cardColors(containerColor=surface),shape=RoundedCornerShape(22.dp)) {
                 Column(Modifier.fillMaxWidth().padding(28.dp),horizontalAlignment=Alignment.CenterHorizontally) {
@@ -471,6 +487,32 @@ private fun SettingsPage(t:Labels,language:String,dark:Boolean,fg:Color,sub:Colo
         }
     }
 }
+
+private fun queryPhoneFiles(context: android.content.Context): List<ShareFile> {
+    val results = mutableListOf<ShareFile>()
+    val collection = MediaStore.Files.getContentUri("external")
+    val projection = arrayOf(MediaStore.Files.FileColumns._ID, MediaStore.Files.FileColumns.DISPLAY_NAME, MediaStore.Files.FileColumns.SIZE, MediaStore.Files.FileColumns.MIME_TYPE)
+    runCatching {
+        context.contentResolver.query(collection, projection, null, null, MediaStore.Files.FileColumns.DATE_MODIFIED + " DESC")?.use { cursor ->
+            val idCol = cursor.getColumnIndexOrThrow(MediaStore.Files.FileColumns._ID)
+            val nameCol = cursor.getColumnIndexOrThrow(MediaStore.Files.FileColumns.DISPLAY_NAME)
+            val sizeCol = cursor.getColumnIndexOrThrow(MediaStore.Files.FileColumns.SIZE)
+            val mimeCol = cursor.getColumnIndexOrThrow(MediaStore.Files.FileColumns.MIME_TYPE)
+            while (cursor.moveToNext()) {
+                val id = cursor.getLong(idCol)
+                val name = cursor.getString(nameCol) ?: "Unnamed file"
+                val size = if (cursor.isNull(sizeCol)) null else cursor.getLong(sizeCol)
+                val mime = if (cursor.isNull(mimeCol)) null else cursor.getString(mimeCol)
+                results.add(ShareFile(ContentUris.withAppendedId(collection,id),name,size,mime))
+            }
+        }
+    }
+    return results.distinctBy { it.uri }
+}
+
+private fun mediaPermissions(): Array<String> = if (Build.VERSION.SDK_INT >= 33) arrayOf(
+    Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VIDEO, Manifest.permission.READ_MEDIA_AUDIO
+) else arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
 
 private fun uriMime(uri:Uri):String? = currentResolver?.getType(uri)
 private var currentResolver:android.content.ContentResolver? = null
