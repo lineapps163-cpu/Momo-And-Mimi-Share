@@ -1,23 +1,25 @@
 # Momo And Mimi Share
 
-Android sharing app built with Kotlin and Jetpack Compose.
+Android file-sharing app built with Kotlin and Jetpack Compose.
 
-## Implemented
+## Included in the current development build
 - Premium-style Home, Files, Transfers and Settings screens
-- Multi-file picker with MIME categories, file sizes, filters and removal
-- Android Sharesheet support for sharing selected files to compatible apps
+- Multi-file picker, MIME filters, file sizes and removal
+- Android Sharesheet as a compatibility fallback
 - English, Myanmar and Japanese UI labels
 - Dark and light appearance
-- Nearby Connections SDK integration
-- Nearby device advertising and discovery
-- Connection requests with a verification code shown for manual confirmation
-- Runtime permission handling for nearby-device discovery
-- GitHub Actions debug APK build
+- Google Nearby Connections discovery and advertising
+- Connection requests with a verification code for manual comparison
+- Nearby payload sender and incoming-file cache
+- Received-file Save As flow through Android's document picker
+- Transfer progress display
+- Runtime permissions for nearby devices
+- GitHub Actions debug APK workflow
 
-## Current development boundary
-Nearby device discovery and verified connection pairing are implemented as the next development layer. Direct in-app file payload sending, receive/save flow, transfer progress/history, pause/resume, QR pairing, and Windows/web support are not implemented yet. The Share button currently uses Android's system Sharesheet; it is not the direct peer-to-peer transfer button.
+## Important testing notes
+The nearby send/receive implementation has been added to the source, but the newest CI build and real-device testing are still pending. Test with two Android phones that both have this app installed, compare the verification digits, and only accept a connection when the digits match. Check sending multiple file types and larger files before treating this as production-ready.
 
-Google Nearby Connections supports offline peer-to-peer discovery and encrypted device connections. The app still needs the file-transfer protocol and receiver workflow built on top of that connection.
+The current transfer screen provides basic progress and a Save As action. Persistent transfer history, reliable pause/resume, QR pairing, group sharing, Windows/web companion, and production hardening remain future work.
 
 ## Build
 Requirements: JDK 17, Android SDK 35, Gradle 8.9.
