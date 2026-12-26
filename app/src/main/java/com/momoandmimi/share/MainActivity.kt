@@ -150,7 +150,7 @@ private fun MomoShare(nearby: NearbyManager, onShare:(List<ShareFile>)->Unit) {
         if (result.values.all { it }) {
             when (action) {
                 "advertise" -> nearby.startAdvertising(Build.MODEL ?: "Momo Mimi Phone")
-                "discover" -> nearby.startDiscovery()
+                "discover" -> nearby.startQuickConnect(Build.MODEL ?: "Momo Mimi Phone")
             }
         } else nearby.status.value = "Nearby permissions are required to find devices"
     }
