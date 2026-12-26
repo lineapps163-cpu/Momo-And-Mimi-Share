@@ -43,6 +43,7 @@ class NearbyManager(private val context: Context) {
     private var activeMetadataPayloadId: Long? = null
     private var activeEndpointId: String? = null
     private var activeCachedFile: File? = null
+    private val receivedDirectory = File(context.filesDir, "received").apply { mkdirs() }
     private val receivedPrefs = context.applicationContext.getSharedPreferences("received_file_history", Context.MODE_PRIVATE)
 
     init { restoreReceivedFiles() }
@@ -58,7 +59,7 @@ class NearbyManager(private val context: Context) {
                     val name = incomingName
                     status.value = "Receiving $name…"
                     io.execute {
-                        val target = File(context.cacheDir, "incoming_${System.currentTimeMillis()}_${safeName(name)}")
+                        val target = File(receivedDirectory, "incoming_${System.currentTimeMillis()}_${safeName(name)}")
                         runCatching {
                             context.contentResolver.openInputStream(source)?.use { input ->
                                 FileOutputStream(target).use { output -> input.copyTo(output) }
@@ -72,6 +73,7 @@ class NearbyManager(private val context: Context) {
                                 status.value = "Received $name"
                             }
                         }.onFailure { failure ->
+                            target.delete()
                             main.post { status.value = "Receive failed: ${failure.localizedMessage ?: "unknown error"}" }
                         }
                     }
@@ -286,7 +288,7 @@ class NearbyManager(private val context: Context) {
             val parts = record.split("\\t", limit = 3)
             if (parts.size == 3) {
                 val id = parts[0].toLongOrNull()
-                val file = File(context.cacheDir, parts[1])
+                val file = File(receivedDirectory, parts[1])
                 val name = runCatching { Base64.decode(parts[2], Base64.NO_WRAP).toString(Charsets.UTF_8) }.getOrNull()
                 if (id != null && name != null && file.isFile) receivedFiles.add(ReceivedShareFile(id, name, file))
             }
