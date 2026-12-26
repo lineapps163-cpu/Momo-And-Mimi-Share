@@ -33,6 +33,12 @@ class NearbyManager(private val context: Context) {
     var connectedPeer = mutableStateOf<String?>(null)
         private set
     private var incomingName = "Received file"
+    private data class OutgoingItem(val uri: Uri, val name: String)
+    private val outgoingQueue = java.util.ArrayDeque<OutgoingItem>()
+    private var sending = false
+    private var activeFilePayloadId: Long? = null
+    private var activeMetadataPayloadId: Long? = null
+    private var activeCachedFile: File? = null
 
     private val payloadCallback = object : PayloadCallback() {
         override fun onPayloadReceived(endpointId: String, payload: Payload) {
@@ -67,6 +73,7 @@ class NearbyManager(private val context: Context) {
         }
 
         override fun onPayloadTransferUpdate(endpointId: String, update: PayloadTransferUpdate) {
+            if (update.payloadId != activeFilePayloadId) return
             val total = update.totalBytes
             transferProgress.value = if (total > 0) ((update.bytesTransferred * 100L) / total).toInt().coerceIn(0, 100) else 0
             when (update.status) {
@@ -74,9 +81,16 @@ class NearbyManager(private val context: Context) {
                 PayloadTransferUpdate.Status.SUCCESS -> {
                     transferProgress.value = 100
                     status.value = "Transfer complete"
+                    finishOutgoingItem()
                 }
-                PayloadTransferUpdate.Status.FAILURE -> status.value = "Transfer failed"
-                PayloadTransferUpdate.Status.CANCELED -> status.value = "Transfer canceled"
+                PayloadTransferUpdate.Status.FAILURE -> {
+                    status.value = "Transfer failed"
+                    finishOutgoingItem()
+                }
+                PayloadTransferUpdate.Status.CANCELED -> {
+                    status.value = "Transfer canceled"
+                    finishOutgoingItem()
+                }
             }
         }
     }
@@ -152,32 +166,75 @@ class NearbyManager(private val context: Context) {
     }
 
     fun sendFile(uri: Uri, name: String) {
-        val endpoint = connectedPeer.value
-        if (endpoint == null) {
+        if (connectedPeer.value == null) {
             status.value = "Connect to a nearby device first"
             return
         }
-        status.value = "Preparing $name…"
-        transferLabel.value = name
+        outgoingQueue.addLast(OutgoingItem(uri, name))
+        status.value = if (sending) "Added $name to transfer queue" else "Preparing $name…"
+        processNextOutgoing()
+    }
+
+    private fun processNextOutgoing() {
+        if (sending || outgoingQueue.isEmpty()) return
+        val endpoint = connectedPeer.value
+        if (endpoint == null) {
+            outgoingQueue.clear()
+            status.value = "Disconnected. Transfer queue cleared."
+            return
+        }
+        val item = outgoingQueue.removeFirst()
+        sending = true
+        transferLabel.value = item.name
         transferProgress.value = 0
         io.execute {
-            val cached = File(context.cacheDir, "outgoing_${System.currentTimeMillis()}_${safeName(name)}")
+            val cached = File(context.cacheDir, "outgoing_${System.currentTimeMillis()}_${safeName(item.name)}")
             runCatching {
-                context.contentResolver.openInputStream(uri)?.use { input ->
+                context.contentResolver.openInputStream(item.uri)?.use { input ->
                     FileOutputStream(cached).use { output -> input.copyTo(output) }
                 } ?: error("Unable to read selected file")
-                val metadata = Payload.fromBytes(name.toByteArray(Charsets.UTF_8))
-                client.sendPayload(endpoint, metadata).addOnFailureListener { failure ->
-                    main.post { status.value = "Could not send file name: ${failure.localizedMessage ?: "unknown error"}" }
-                }
-                client.sendPayload(endpoint, Payload.fromFile(cached))
-                    .addOnSuccessListener { main.post { status.value = "Sending $name…" } }
+                cached
+            }.onSuccess { prepared ->
+                activeCachedFile = prepared
+                val metadata = Payload.fromBytes(item.name.toByteArray(Charsets.UTF_8))
+                activeMetadataPayloadId = metadata.id
+                client.sendPayload(endpoint, metadata)
+                    .addOnSuccessListener {
+                        val filePayload = Payload.fromFile(prepared)
+                        activeFilePayloadId = filePayload.id
+                        client.sendPayload(endpoint, filePayload)
+                            .addOnSuccessListener { main.post { status.value = "Sending ${item.name}…" } }
+                            .addOnFailureListener { failure ->
+                                main.post {
+                                    status.value = "Send failed: ${failure.localizedMessage ?: "unknown error"}"
+                                    finishOutgoingItem()
+                                }
+                            }
+                    }
                     .addOnFailureListener { failure ->
-                        main.post { status.value = "Send failed: ${failure.localizedMessage ?: "unknown error"}" }
+                        main.post {
+                            status.value = "Could not send file name: ${failure.localizedMessage ?: "unknown error"}"
+                            finishOutgoingItem()
+                        }
                     }
             }.onFailure { failure ->
-                main.post { status.value = "Could not prepare file: ${failure.localizedMessage ?: "unknown error"}" }
+                main.post {
+                    status.value = "Could not prepare file: ${failure.localizedMessage ?: "unknown error"}"
+                    finishOutgoingItem()
+                }
             }
+        }
+    }
+
+    private fun finishOutgoingItem() {
+        activeCachedFile?.delete()
+        activeCachedFile = null
+        activeFilePayloadId = null
+        activeMetadataPayloadId = null
+        sending = false
+        if (outgoingQueue.isNotEmpty()) {
+            status.value = "Preparing next file…"
+            processNextOutgoing()
         }
     }
 
@@ -194,6 +251,12 @@ class NearbyManager(private val context: Context) {
 
     fun disconnect() {
         client.stopAllEndpoints()
+        outgoingQueue.clear()
+        activeCachedFile?.delete()
+        activeCachedFile = null
+        activeFilePayloadId = null
+        activeMetadataPayloadId = null
+        sending = false
         connectedPeer.value = null
         pendingRequest.value = null
         status.value = "Disconnected"
