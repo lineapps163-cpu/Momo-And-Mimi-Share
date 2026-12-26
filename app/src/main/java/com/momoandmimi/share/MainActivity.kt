@@ -234,9 +234,12 @@ private fun MomoShare(nearby: NearbyManager, onShare:(List<ShareFile>)->Unit) {
                             { runNearbyAction("advertise") }, { runNearbyAction("discover") },
                             { picker.launch(arrayOf("*/*")) }, { onShare(files.toList()) }, { pageName=Page.FILES.name })
                         Page.FILES -> FilesPage(t,files,kind,language,foreground,secondary,surface,dark,nearby,fileMessage,
-                            { kindName=it.name }, { picker.launch(arrayOf("*/*")) }, requestPhoneScan, { files.remove(it) },
-                            { files.clear() }, { onShare(files.toList()) },
-                            { files.forEach { file -> nearby.sendFile(file.uri, file.name) } })
+                            { kindName=it.name }, { picker.launch(arrayOf("*/*")) }, requestPhoneScan,
+                            { file -> val index=files.indexOfFirst { it.uri==file.uri }; if(index>=0) files[index]=files[index].copy(selected=!files[index].selected) },
+                            { files.remove(it) },
+                            { files.indices.forEach { index -> files[index]=files[index].copy(selected=false) } },
+                            { onShare(files.filter { it.selected }) },
+                            { files.filter { it.selected }.forEach { file -> nearby.sendFile(file.uri, file.name) } })
                         Page.TRANSFERS -> TransfersPage(t,language,foreground,secondary,surface,nearby,saveReceived)
                         Page.SETTINGS -> SettingsPage(t,language,dark,foreground,secondary,surface,
                             { language=it }, { dark=it })
@@ -325,7 +328,7 @@ private fun StatCard(label:String,value:String,surface:Color,fg:Color,sub:Color,
 
 @Composable
 private fun FilesPage(t:Labels,files:List<ShareFile>,kind:Kind,language:String,fg:Color,sub:Color,surface:Color,dark:Boolean,
-    nearby:NearbyManager,fileMessage:String,setKind:(Kind)->Unit,pick:()->Unit,scan:()->Unit,remove:(ShareFile)->Unit,clear:()->Unit,share:()->Unit,sendNearby:()->Unit) {
+    nearby:NearbyManager,fileMessage:String,setKind:(Kind)->Unit,pick:()->Unit,scan:()->Unit,toggle:(ShareFile)->Unit,remove:(ShareFile)->Unit,clear:()->Unit,share:()->Unit,sendNearby:()->Unit) {
     var search by rememberSaveable { mutableStateOf("") }
     val filtered=files.filter { f -> f.name.contains(search,ignoreCase=true) && when(kind) {
         Kind.ALL -> true
@@ -336,7 +339,7 @@ private fun FilesPage(t:Labels,files:List<ShareFile>,kind:Kind,language:String,f
     } }
     Column(Modifier.padding(horizontal=18.dp),verticalArrangement=Arrangement.spacedBy(13.dp)) {
         Text(t.files,color=fg,fontSize=25.sp,fontWeight=FontWeight.ExtraBold)
-        Text(files.size.toString()+" "+t.selected.lowercase()+"  •  "+sizeText(files.mapNotNull { it.bytes }.sum()),color=sub,fontSize=12.sp)
+        Text(files.count { it.selected }.toString()+" selected • "+files.size+" files • "+sizeText(files.mapNotNull { it.bytes }.sum()),color=sub,fontSize=12.sp)
         Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
             listOf(Kind.ALL to t.all,Kind.IMAGE to t.images,Kind.VIDEO to t.videos,Kind.DOC to t.docs,Kind.OTHER to t.other).forEach { (item,title) ->
                 val active=kind==item
@@ -374,16 +377,17 @@ private fun FilesPage(t:Labels,files:List<ShareFile>,kind:Kind,language:String,f
                             Text(file.name,color=fg,fontSize=12.sp,fontWeight=FontWeight.SemiBold,maxLines=2)
                             Text(sizeText(file.bytes),color=sub,fontSize=10.sp)
                         }
+                        Checkbox(checked=file.selected,onCheckedChange={ toggle(file) })
                         Text("×",color=sub,fontSize=22.sp,modifier=Modifier.clickable { remove(file) }.padding(6.dp))
                     }
                 }
             }
             Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
                 OutlinedButton(onClick=clear,modifier=Modifier.weight(1f)) { Text(t.clear,color=fg) }
-                Button(onClick=share,modifier=Modifier.weight(1f),colors=ButtonDefaults.buttonColors(containerColor=lilac)) { Text(t.share,color=ink) }
+                Button(onClick=share,enabled=files.any { it.selected },modifier=Modifier.weight(1f),colors=ButtonDefaults.buttonColors(containerColor=lilac)) { Text(t.share,color=ink) }
             }
             if (nearby.connectedPeer.value != null) {
-                Button(onClick=sendNearby,modifier=Modifier.fillMaxWidth(),colors=ButtonDefaults.buttonColors(containerColor=mint)) {
+                Button(onClick=sendNearby,enabled=files.any { it.selected },modifier=Modifier.fillMaxWidth(),colors=ButtonDefaults.buttonColors(containerColor=mint)) {
                     Text(tr(language,"Send to connected device","ချိတ်ဆက်ထားသောဖုန်းသို့ ပို့ရန်","接続済みデバイスに送信"),color=ink,fontWeight=FontWeight.Bold)
                 }
             }
@@ -497,7 +501,7 @@ private fun queryPhoneFiles(context: android.content.Context): List<ShareFile> {
                 val name = cursor.getString(nameCol) ?: "Unnamed file"
                 val size = if (cursor.isNull(sizeCol)) null else cursor.getLong(sizeCol)
                 val mime = if (cursor.isNull(mimeCol)) null else cursor.getString(mimeCol)
-                results.add(ShareFile(ContentUris.withAppendedId(collection,id),name,size,mime))
+                results.add(ShareFile(ContentUris.withAppendedId(collection,id),name,size,mime,false))
             }
         }
     }
