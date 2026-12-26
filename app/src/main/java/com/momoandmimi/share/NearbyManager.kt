@@ -160,7 +160,11 @@ class NearbyManager(private val context: Context) {
     private fun readinessIssue(): String? {
         if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.R) {
             val location = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
-            if (location?.isLocationEnabled == false) return "Turn on Location in phone settings, then try again"
+            if (location != null) {
+                val enabled = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) location.isLocationEnabled
+                    else location.isProviderEnabled(LocationManager.GPS_PROVIDER) || location.isProviderEnabled(LocationManager.NETWORK_PROVIDER)
+                if (!enabled) return "Turn on Location in phone settings, then try again"
+            }
             val bluetooth = BluetoothAdapter.getDefaultAdapter()
             if (bluetooth != null && !bluetooth.isEnabled) return "Turn on Bluetooth, then try again"
         }
