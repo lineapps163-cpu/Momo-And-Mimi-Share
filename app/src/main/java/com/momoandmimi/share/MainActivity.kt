@@ -153,7 +153,7 @@ private fun MomoShare(nearby: NearbyManager, onShare:(List<ShareFile>)->Unit) {
         if (required.all { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }) {
             when (action) {
                 "advertise" -> nearby.startAdvertising(Build.MODEL ?: "Momo Mimi Phone")
-                "discover" -> nearby.startQuickConnect(Build.MODEL ?: "Momo Mimi Phone")
+                "discover" -> nearby.startDiscovery()
             }
         } else {
             pendingNearbyAction = action
