@@ -111,6 +111,30 @@ private fun labels(language:String): Labels = when(language) {
 @Composable
 private fun MomoShare(nearby: NearbyManager, onShare:(List<ShareFile>)->Unit) {
     val files = remember { mutableStateListOf<ShareFile>() }
+    val context = LocalContext.current
+    var pendingNearbyAction by remember { mutableStateOf<String?>(null) }
+    val nearbyPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+        val action = pendingNearbyAction
+        pendingNearbyAction = null
+        if (result.values.all { it }) {
+            when (action) {
+                "advertise" -> nearby.startAdvertising(Build.MODEL ?: "Momo Mimi Phone")
+                "discover" -> nearby.startDiscovery()
+            }
+        } else nearby.status.value = "Nearby permissions are required to find devices"
+    }
+    val runNearbyAction: (String) -> Unit = { action ->
+        val required = nearbyPermissions()
+        if (required.all { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }) {
+            when (action) {
+                "advertise" -> nearby.startAdvertising(Build.MODEL ?: "Momo Mimi Phone")
+                "discover" -> nearby.startDiscovery()
+            }
+        } else {
+            pendingNearbyAction = action
+            nearbyPermissionLauncher.launch(required)
+        }
+    }
     var pageName by rememberSaveable { mutableStateOf(Page.HOME.name) }
     var language by rememberSaveable { mutableStateOf("English") }
     var dark by rememberSaveable { mutableStateOf(true) }
@@ -148,7 +172,8 @@ private fun MomoShare(nearby: NearbyManager, onShare:(List<ShareFile>)->Unit) {
                 }
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
                     when(page) {
-                        Page.HOME -> HomePage(t,files,foreground,secondary,surface,dark,
+                        Page.HOME -> HomePage(t,files,foreground,secondary,surface,dark,nearby,
+                            { runNearbyAction("advertise") }, { runNearbyAction("discover") },
                             { picker.launch(arrayOf("*/*")) }, { onShare(files.toList()) }, { pageName=Page.FILES.name })
                         Page.FILES -> FilesPage(t,files,kind,foreground,secondary,surface,dark,
                             { kindName=it.name }, { picker.launch(arrayOf("*/*")) }, { files.remove(it) },
@@ -173,7 +198,7 @@ private fun MomoShare(nearby: NearbyManager, onShare:(List<ShareFile>)->Unit) {
 
 @Composable
 private fun HomePage(t:Labels,files:List<ShareFile>,fg:Color,sub:Color,surface:Color,dark:Boolean,
-    pick:()->Unit,share:()->Unit,openFiles:()->Unit) {
+    nearby:NearbyManager,onAdvertise:()->Unit,onDiscover:()->Unit,pick:()->Unit,share:()->Unit,openFiles:()->Unit) {
     Column(Modifier.padding(horizontal=18.dp),verticalArrangement=Arrangement.spacedBy(15.dp)) {
         Card(shape=RoundedCornerShape(28.dp),colors=CardDefaults.cardColors(containerColor=surface),modifier=Modifier.fillMaxWidth()) {
             Column(Modifier.background(Brush.linearGradient(if(dark) listOf(Color(0xFF302B5D),Color(0xFF173C4B)) else listOf(Color(0xFFE8E2FF),Color(0xFFDDF8F0)))).padding(22.dp)) {
@@ -196,17 +221,7 @@ private fun HomePage(t:Labels,files:List<ShareFile>,fg:Color,sub:Color,surface:C
             StatCard(t.transfers,"—",surface,fg,sub,Modifier.weight(1f))
         }
         Text(t.nearby.uppercase(),color=sub,fontSize=10.sp,fontWeight=FontWeight.Bold,letterSpacing=1.3.sp)
-        Card(colors=CardDefaults.cardColors(containerColor=surface),shape=RoundedCornerShape(22.dp)) {
-            Row(Modifier.padding(17.dp),verticalAlignment=Alignment.CenterVertically) {
-                Box(Modifier.size(44.dp).background(if(dark) raised else Color(0xFFEAE7FA),CircleShape),contentAlignment=Alignment.Center) {
-                    Text("⌁",color=lilac,fontSize=25.sp)
-                }
-                Column(Modifier.weight(1f).padding(start=12.dp)) {
-                    Text("Coming soon",color=fg,fontWeight=FontWeight.Bold)
-                    Text(t.nearbyInfo,color=sub,fontSize=11.sp,lineHeight=16.sp)
-                }
-            }
-        }
+        NearbyPanel(nearby,fg,sub,surface,onAdvertise,onDiscover)
         Text(t.files.uppercase(),color=sub,fontSize=10.sp,fontWeight=FontWeight.Bold,letterSpacing=1.3.sp)
         Card(colors=CardDefaults.cardColors(containerColor=surface),shape=RoundedCornerShape(22.dp)) {
             Column(Modifier.padding(17.dp)) {
@@ -372,4 +387,79 @@ private fun sizeText(bytes:Long?):String {
     if(bytes<1024*1024) return "%.1f KB".format(bytes/1024.0)
     if(bytes<1024L*1024L*1024L) return "%.1f MB".format(bytes/(1024.0*1024.0))
     return "%.2f GB".format(bytes/(1024.0*1024.0*1024.0))
+}
+
+
+private fun nearbyPermissions(): Array<String> = when {
+    Build.VERSION.SDK_INT >= 33 -> arrayOf(
+        Manifest.permission.BLUETOOTH_SCAN,
+        Manifest.permission.BLUETOOTH_CONNECT,
+        Manifest.permission.BLUETOOTH_ADVERTISE,
+        Manifest.permission.NEARBY_WIFI_DEVICES
+    )
+    Build.VERSION.SDK_INT >= 31 -> arrayOf(
+        Manifest.permission.BLUETOOTH_SCAN,
+        Manifest.permission.BLUETOOTH_CONNECT,
+        Manifest.permission.BLUETOOTH_ADVERTISE,
+        Manifest.permission.ACCESS_FINE_LOCATION
+    )
+    else -> arrayOf(Manifest.permission.ACCESS_FINE_LOCATION)
+}
+
+@Composable
+private fun NearbyPanel(
+    nearby: NearbyManager, fg: Color, sub: Color, surface: Color,
+    onAdvertise: () -> Unit, onDiscover: () -> Unit
+) {
+    val request = nearby.pendingRequest.value
+    Card(colors = CardDefaults.cardColors(containerColor = surface), shape = RoundedCornerShape(22.dp)) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(nearby.status.value, color = fg, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = onAdvertise, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = lilac)) {
+                    Text("Make visible", color = ink, fontSize = 11.sp)
+                }
+                OutlinedButton(onClick = onDiscover, modifier = Modifier.weight(1f)) {
+                    Text("Find devices", color = fg, fontSize = 11.sp)
+                }
+            }
+            if (nearby.peers.isEmpty()) {
+                Text("No devices found yet. Open this app on both phones.", color = sub, fontSize = 11.sp)
+            } else {
+                nearby.peers.forEach { peer ->
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(peer.name, color = fg, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                            Text("Nearby device", color = sub, fontSize = 10.sp)
+                        }
+                        Button(onClick = { nearby.connect(peer, Build.MODEL ?: "Momo Mimi Phone") },
+                            colors = ButtonDefaults.buttonColors(containerColor = lilac)) {
+                            Text("Connect", color = ink, fontSize = 10.sp)
+                        }
+                    }
+                }
+            }
+            if (nearby.connectedPeer.value != null) {
+                OutlinedButton(onClick = { nearby.disconnect() }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Disconnect", color = fg)
+                }
+            }
+            Text("Compare the verification code on both phones before accepting a connection.", color = sub, fontSize = 10.sp)
+        }
+    }
+    if (request != null) {
+        AlertDialog(
+            onDismissRequest = { nearby.rejectRequest() },
+            title = { Text("Connection request") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(request.name + " wants to connect.")
+                    Text("Verify this code on both devices:", fontSize = 12.sp)
+                    Text(request.digits, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                }
+            },
+            confirmButton = { TextButton(onClick = { nearby.acceptRequest() }) { Text("Accept") } },
+            dismissButton = { TextButton(onClick = { nearby.rejectRequest() }) { Text("Decline") } }
+        )
+    }
 }
