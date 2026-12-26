@@ -90,20 +90,20 @@ private fun labels(language:String): Labels = when(language) {
     "မြန်မာ" -> Labels("ပင်မ","ဖိုင်များ","လွှဲပြောင်းမှု","ဆက်တင်","မင်္ဂလာပါ!",
         "MOMO & MIMI SHARE • SIMPLE • SECURE","မျှဝေလိုသော ဓာတ်ပုံ၊ ဗီဒီယိုနှင့် ဖိုင်များကို ရွေးချယ်ပါ။",
         "ဖိုင်ရွေးရန်","မျှဝေရန်","ရွေးထားသောဖိုင်","အားလုံးဖယ်ရှားရန်","အနီးအနားကိရိယာများ",
-        "ဖုန်းအချင်းချင်း တိုက်ရိုက်ချိတ်ဆက်မှုကို ဆက်လက်တည်ဆောက်နေပါသည်။",
-        "လွှဲပြောင်းမှု မရှိသေးပါ","Offline Transfer နှင့် QR ချိတ်ဆက်မှုကို နောက်အဆင့်တွင် ထည့်သွင်းမည်။",
+        "အနီးအနားဖုန်းများကို ရှာဖွေချိတ်ဆက်ပြီး ဖိုင်ပို့လက်ခံနိုင်ပါသည်။",
+        "လွှဲပြောင်းမှု မရှိသေးပါ","လက်ခံရရှိသောဖိုင်များကို Transfers မှတစ်ဆင့် သိမ်းဆည်းနိုင်ပါသည်။ QR နှင့် History ကို ဆက်လက်တည်ဆောက်နေပါသည်။",
         "ဘာသာစကား","အသွင်အပြင်","အမှောင်","အလင်း","အားလုံး","ဓာတ်ပုံ","ဗီဒီယို","စာရွက်စာတမ်း","အခြား","ဖိုင်မရွေးရသေးပါ","အသင့်ဖြစ်ပြီ")
     "日本語" -> Labels("ホーム","ファイル","転送","設定","こんにちは！",
         "MOMO & MIMI SHARE • SIMPLE • SECURE","共有したい写真、動画、ファイルを選択してください。",
         "ファイルを選択","共有","選択済み","選択をクリア","近くのデバイス",
-        "端末間の直接接続機能を開発中です。","転送履歴はありません",
-        "オフライン転送とQR接続は次の開発段階で追加します。","言語","外観","ダーク","ライト",
+        "近くの端末を検索して接続し、ファイルを送受信できます。","転送履歴はありません",
+        "受信したファイルは転送画面から保存できます。QR接続と履歴は開発中です。","言語","外観","ダーク","ライト",
         "すべて","画像","動画","書類","その他","ファイルが選択されていません","準備完了")
     else -> Labels("Home","Files","Transfers","Settings","Hello there!",
         "MOMO & MIMI SHARE • SIMPLE • SECURE","Choose photos, videos and documents you want to share.",
         "Choose files","Share files","Selected files","Clear selection","Nearby devices",
-        "Direct phone-to-phone connection is in development.","No transfers yet",
-        "Offline transfer and QR pairing are planned for the next development phase.",
+        "Find nearby phones, connect, and send or receive files.","No transfers yet",
+        "Save received files from Transfers. QR pairing and transfer history are still in development.",
         "Language","Appearance","Dark","Light","All","Images","Videos","Documents","Other",
         "No files selected yet","Ready")
 }
@@ -401,7 +401,7 @@ private fun SettingsPage(t:Labels,language:String,dark:Boolean,fg:Color,sub:Colo
         Card(colors=CardDefaults.cardColors(containerColor=surface),shape=RoundedCornerShape(22.dp)) {
             Column(Modifier.padding(18.dp)) {
                 Text("Momo And Mimi Share",color=fg,fontWeight=FontWeight.Bold)
-                Text("Version 0.3.0 • Android",color=sub,fontSize=11.sp)
+                Text("Version 0.3.1 • Android",color=sub,fontSize=11.sp)
                 Text("Kotlin • Jetpack Compose",color=sub,fontSize=11.sp)
             }
         }
