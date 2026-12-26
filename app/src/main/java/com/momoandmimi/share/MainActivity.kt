@@ -144,7 +144,7 @@ private fun MomoShare(nearby: NearbyManager, onShare:(List<ShareFile>)->Unit) {
         if (result.values.all { it }) {
             when (action) {
                 "advertise" -> nearby.startAdvertising(Build.MODEL ?: "Momo Mimi Phone")
-                "discover" -> nearby.startQuickConnect(Build.MODEL ?: "Momo Mimi Phone")
+                "discover" -> nearby.startDiscovery()
             }
         } else nearby.status.value = "Nearby permissions are required to find devices"
     }
@@ -475,7 +475,7 @@ private fun SettingsPage(t:Labels,language:String,dark:Boolean,fg:Color,sub:Colo
         Card(colors=CardDefaults.cardColors(containerColor=surface),shape=RoundedCornerShape(22.dp)) {
             Column(Modifier.padding(18.dp)) {
                 Text("Momo And Mimi Share",color=fg,fontWeight=FontWeight.Bold)
-                Text("Version 0.4.1 • Android",color=sub,fontSize=11.sp)
+                Text("Version 0.5.0 • Android",color=sub,fontSize=11.sp)
                 Text(tr(language,"Offline-ready • Nearby Connections","အင်တာနက်မလိုသော မျှဝေမှု • Nearby ချိတ်ဆက်မှု","オフライン対応 • Nearby 接続"),color=sub,fontSize=11.sp)
             }
         }
