@@ -48,8 +48,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var nearbyManager: NearbyManager
 
     override fun onDestroy() {
-        nearbyManager.stopDiscovery()
-        nearbyManager.disconnect()
+        nearbyManager.close()
         super.onDestroy()
     }
 
