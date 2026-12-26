@@ -375,6 +375,186 @@ class NearbyManager(private val context: Context) {
     private fun safeName(name: String): String =
         name.substringAfterLast('/').replace(Regex("[^A-Za-z0-9._-]"), "_").take(100).ifBlank { "shared_file" }
 
+    fun acceptRequest() {
+        val request = pendingRequest.value ?: return
+        client.acceptConnection(request.id, payloadCallback)
+            .addOnSuccessListener { status.value = "Waiting for the other device to confirm…" }
+            .addOnFailureListener { status.value = "Could not accept: ${it.localizedMessage ?: "unknown error"}" }
+        pendingRequest.value = null
+    }
+
+    fun rejectRequest() {
+        val request = pendingRequest.value ?: return
+        client.rejectConnection(request.id)
+        pendingRequest.value = null
+        status.value = "Connection declined"
+    }
+
+    fun sendFile(uri: Uri, name: String) {
+        if (connectedPeer.value == null) {
+            status.value = "Connect to a nearby device first"
+            return
+        }
+        outgoingQueue.addLast(OutgoingItem(uri, name))
+        queuedCount.value = outgoingQueue.size
+        status.value = if (sending) "Added $name to transfer queue" else "Preparing $name…"
+        processNextOutgoing()
+    }
+
+    private fun processNextOutgoing() {
+        if (sending || outgoingQueue.isEmpty()) return
+        val endpoint = connectedPeer.value
+        if (endpoint == null) {
+            outgoingQueue.clear()
+            status.value = "Disconnected. Transfer queue cleared."
+            return
+        }
+        val item = outgoingQueue.removeFirst()
+        queuedCount.value = outgoingQueue.size
+        sending = true
+        isSending.value = true
+        transferLabel.value = item.name
+        transferProgress.value = 0
+        io.execute {
+            val cached = File(context.cacheDir, "outgoing_${System.currentTimeMillis()}_${safeName(item.name)}")
+            runCatching {
+                context.contentResolver.openInputStream(item.uri)?.use { input ->
+                    FileOutputStream(cached).use { output -> input.copyTo(output) }
+                } ?: error("Unable to read selected file")
+                cached
+            }.onSuccess { prepared ->
+                activeCachedFile = prepared
+                activeEndpointId = endpoint
+                val metadata = Payload.fromBytes(item.name.toByteArray(Charsets.UTF_8))
+                activeMetadataPayloadId = metadata.id
+                client.sendPayload(endpoint, metadata)
+                    .addOnFailureListener { failure ->
+                        main.post {
+                            status.value = "Could not send file name: ${failure.localizedMessage ?: "unknown error"}"
+                            finishOutgoingItem()
+                        }
+                    }
+            }.onFailure { failure ->
+                main.post {
+                    status.value = "Could not prepare file: ${failure.localizedMessage ?: "unknown error"}"
+                    finishOutgoingItem()
+                }
+            }
+        }
+    }
+
+    private fun saveIncomingFile(name: String, source: Uri) {
+        io.execute {
+            val target = File(receivedDirectory, "incoming_${System.currentTimeMillis()}_${safeName(name)}")
+            runCatching {
+                context.contentResolver.openInputStream(source)?.use { input ->
+                    FileOutputStream(target).use { output -> input.copyTo(output) }
+                } ?: error("Unable to open incoming file")
+            }.onSuccess {
+                main.post {
+                    receivedFiles.add(ReceivedShareFile(System.currentTimeMillis(), name, target))
+                    persistReceivedFiles()
+                    transferProgress.value = 100
+                    transferLabel.value = name
+                    status.value = "Received $name"
+                }
+            }.onFailure { failure ->
+                target.delete()
+                main.post { status.value = "Receive failed: ${failure.localizedMessage ?: "unknown error"}" }
+            }
+        }
+    }
+    private fun startFilePayload() {
+        val prepared = activeCachedFile ?: return
+        val endpoint = activeEndpointId ?: run {
+            finishOutgoingItem()
+            return
+        }
+        val filePayload = Payload.fromFile(prepared)
+        activeFilePayloadId = filePayload.id
+        client.sendPayload(endpoint, filePayload)
+            .addOnSuccessListener { main.post { status.value = "Sending ${transferLabel.value}…" } }
+            .addOnFailureListener { failure ->
+                main.post {
+                    status.value = "Send failed: ${failure.localizedMessage ?: "unknown error"}"
+                    finishOutgoingItem()
+                }
+            }
+    }
+
+    private fun finishOutgoingItem() {
+        activeCachedFile?.delete()
+        activeCachedFile = null
+        activeFilePayloadId = null
+        activeMetadataPayloadId = null
+        activeEndpointId = null
+        sending = false
+        isSending.value = false
+        queuedCount.value = outgoingQueue.size
+        if (outgoingQueue.isNotEmpty()) {
+            status.value = "Preparing next file…"
+            processNextOutgoing()
+        }
+    }
+
+    fun removeReceived(file: ReceivedShareFile) {
+        receivedFiles.remove(file)
+        file.file.delete()
+        persistReceivedFiles()
+    }
+
+    private fun restoreReceivedFiles() {
+        val restored = receivedPrefs.getStringSet("items", emptySet()).orEmpty()
+        restored.forEach { record ->
+            val parts = record.split("\\t", limit = 3)
+            if (parts.size == 3) {
+                val id = parts[0].toLongOrNull()
+                val file = File(receivedDirectory, parts[1])
+                val name = runCatching { Base64.decode(parts[2], Base64.NO_WRAP).toString(Charsets.UTF_8) }.getOrNull()
+                if (id != null && name != null && file.isFile) receivedFiles.add(ReceivedShareFile(id, name, file))
+            }
+        }
+        receivedFiles.sortByDescending { it.id }
+        persistReceivedFiles()
+    }
+
+    private fun persistReceivedFiles() {
+        val records = receivedFiles.filter { it.file.isFile }.map { item ->
+            item.id.toString() + "\\t" + item.file.name + "\\t" + Base64.encodeToString(item.name.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
+        }.toSet()
+        receivedPrefs.edit().putStringSet("items", records).apply()
+    }
+
+    fun stopDiscovery() {
+        client.stopDiscovery()
+        client.stopAdvertising()
+        status.value = "Nearby search stopped"
+    }
+
+    fun disconnect() {
+        client.stopAllEndpoints()
+        outgoingQueue.clear()
+        queuedCount.value = 0
+        activeCachedFile?.delete()
+        activeCachedFile = null
+        activeFilePayloadId = null
+        activeMetadataPayloadId = null
+        sending = false
+        isSending.value = false
+        connectedPeer.value = null
+        pendingRequest.value = null
+        status.value = "Disconnected"
+    }
+
+    fun close() {
+        stopDiscovery()
+        disconnect()
+        io.shutdown()
+    }
+
+    private fun safeName(name: String): String =
+        name.substringAfterLast('/').replace(Regex("[^A-Za-z0-9._-]"), "_").take(100).ifBlank { "shared_file" }
+
     companion object {
         const val SERVICE_ID = "com.momoandmimi.share"
     }
