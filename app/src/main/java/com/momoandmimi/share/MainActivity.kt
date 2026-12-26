@@ -10,8 +10,6 @@ import android.os.Bundle
 import android.provider.OpenableColumns
 import android.provider.MediaStore
 import android.content.ContentUris
-import android.provider.MediaStore
-import android.content.ContentUris
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -33,7 +31,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.painterResource
 import androidx.core.content.ContextCompat
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -41,10 +38,7 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 private data class ShareFile(val uri: Uri, val name: String, val bytes: Long?, val mime: String?)
 private enum class Page { HOME, FILES, TRANSFERS, SETTINGS }
@@ -159,7 +153,7 @@ private fun MomoShare(nearby: NearbyManager, onShare:(List<ShareFile>)->Unit) {
         if (required.all { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }) {
             when (action) {
                 "advertise" -> nearby.startAdvertising(Build.MODEL ?: "Momo Mimi Phone")
-                "discover" -> nearby.startDiscovery()
+                "discover" -> nearby.startQuickConnect(Build.MODEL ?: "Momo Mimi Phone")
             }
         } else {
             pendingNearbyAction = action
