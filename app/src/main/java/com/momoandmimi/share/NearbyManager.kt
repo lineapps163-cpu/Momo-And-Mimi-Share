@@ -70,7 +70,7 @@ class NearbyManager(private val context: Context) {
             val total = update.totalBytes
             transferProgress.value = if (total > 0) ((update.bytesTransferred * 100L) / total).toInt().coerceIn(0, 100) else 0
             when (update.status) {
-                PayloadTransferUpdate.Status.IN_PROGRESS -> status.value = "Transferring… $transferProgress%"
+                PayloadTransferUpdate.Status.IN_PROGRESS -> status.value = "Transferring… ${transferProgress.value}%"
                 PayloadTransferUpdate.Status.SUCCESS -> {
                     transferProgress.value = 100
                     status.value = "Transfer complete"
