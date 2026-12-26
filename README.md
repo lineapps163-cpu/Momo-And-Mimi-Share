@@ -1,25 +1,29 @@
 # Momo And Mimi Share
 
-Android file-sharing app foundation using Kotlin and Jetpack Compose.
+Android sharing app built with Kotlin and Jetpack Compose.
 
-## Current app foundation
-- Home, Files, Transfers and Settings screens
-- Multi-file selection through Android's Storage Access Framework
-- File names, available sizes and MIME-based file categories
-- Filters for images, videos, documents and other files
-- Remove individual selected files or clear the selection
-- Share selected files through Android's system Sharesheet with read permission grants
-- English, Myanmar and Japanese interface labels
-- Dark and light appearance setting
-- GitHub Actions workflow for a debug APK build
+## Implemented
+- Premium-style Home, Files, Transfers and Settings screens
+- Multi-file picker with MIME categories, file sizes, filters and removal
+- Android Sharesheet support for sharing selected files to compatible apps
+- English, Myanmar and Japanese UI labels
+- Dark and light appearance
+- Nearby Connections SDK integration
+- Nearby device advertising and discovery
+- Connection requests with a verification code shown for manual confirmation
+- Runtime permission handling for nearby-device discovery
+- GitHub Actions debug APK build
 
-## Important development status
-The current Share button opens Android's system Sharesheet. It does not yet perform direct Momo And Mimi phone-to-phone transfer. Nearby-device discovery, QR pairing, encrypted peer-to-peer transfer, transfer progress/history, pause/resume and Windows/web support remain future implementation work.
+## Current development boundary
+Nearby device discovery and verified connection pairing are implemented as the next development layer. Direct in-app file payload sending, receive/save flow, transfer progress/history, pause/resume, QR pairing, and Windows/web support are not implemented yet. The Share button currently uses Android's system Sharesheet; it is not the direct peer-to-peer transfer button.
+
+Google Nearby Connections supports offline peer-to-peer discovery and encrypted device connections. The app still needs the file-transfer protocol and receiver workflow built on top of that connection.
 
 ## Build
-JDK 17, Android SDK 35 and Gradle 8.9. Build with:
+Requirements: JDK 17, Android SDK 35, Gradle 8.9.
+
 `gradle :app:assembleDebug`
 
-Package: `com.momoandmimi.share`
+Application ID: `com.momoandmimi.share`
 
-Do not commit signing keys, passwords, API tokens or other private credentials.
+Never commit signing keys, passwords, API tokens, or other private credentials.
