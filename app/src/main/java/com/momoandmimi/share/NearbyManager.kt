@@ -1,31 +1,83 @@
 package com.momoandmimi.share
 
 import android.content.Context
+import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import com.google.android.gms.nearby.Nearby
 import com.google.android.gms.nearby.connection.*
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
+import java.io.File
+import java.io.FileOutputStream
+import java.util.concurrent.Executors
 
 data class NearbyPeer(val id: String, val name: String)
 data class PendingPeerRequest(val id: String, val name: String, val digits: String)
+data class ReceivedShareFile(val id: Long, val name: String, val file: File)
 
-class NearbyManager(context: Context) {
+class NearbyManager(private val context: Context) {
     private val client = Nearby.getConnectionsClient(context.applicationContext)
+    private val io = Executors.newSingleThreadExecutor()
+    private val main = Handler(Looper.getMainLooper())
     val peers = mutableStateListOf<NearbyPeer>()
+    val receivedFiles = mutableStateListOf<ReceivedShareFile>()
     var status = mutableStateOf("Not connected")
+        private set
+    var transferProgress = mutableStateOf(0)
+        private set
+    var transferLabel = mutableStateOf("")
         private set
     var pendingRequest = mutableStateOf<PendingPeerRequest?>(null)
         private set
     var connectedPeer = mutableStateOf<String?>(null)
         private set
+    private var incomingName = "Received file"
 
     private val payloadCallback = object : PayloadCallback() {
         override fun onPayloadReceived(endpointId: String, payload: Payload) {
-            status.value = "Receiving data from ${endpointId.take(6)}"
+            when (payload.type) {
+                Payload.Type.BYTES -> {
+                    incomingName = payload.asBytes()?.toString(Charsets.UTF_8)?.take(180) ?: "Received file"
+                }
+                Payload.Type.FILE -> {
+                    val source = payload.asFile()?.asUri() ?: return
+                    val name = incomingName
+                    status.value = "Receiving $name…"
+                    io.execute {
+                        val target = File(context.cacheDir, "incoming_${System.currentTimeMillis()}_${safeName(name)}")
+                        runCatching {
+                            context.contentResolver.openInputStream(source)?.use { input ->
+                                FileOutputStream(target).use { output -> input.copyTo(output) }
+                            } ?: error("Unable to open incoming file")
+                        }.onSuccess {
+                            main.post {
+                                receivedFiles.add(ReceivedShareFile(System.currentTimeMillis(), name, target))
+                                transferProgress.value = 100
+                                transferLabel.value = name
+                                status.value = "Received $name"
+                            }
+                        }.onFailure { failure ->
+                            main.post { status.value = "Receive failed: ${failure.localizedMessage ?: "unknown error"}" }
+                        }
+                    }
+                }
+                else -> Unit
+            }
         }
+
         override fun onPayloadTransferUpdate(endpointId: String, update: PayloadTransferUpdate) {
-            if (update.status == PayloadTransferUpdate.Status.SUCCESS) status.value = "Data received"
-            if (update.status == PayloadTransferUpdate.Status.FAILURE) status.value = "Transfer failed"
+            val total = update.totalBytes
+            transferProgress.value = if (total > 0) ((update.bytesTransferred * 100L) / total).toInt().coerceIn(0, 100) else 0
+            when (update.status) {
+                PayloadTransferUpdate.Status.IN_PROGRESS -> status.value = "Transferring… $transferProgress%"
+                PayloadTransferUpdate.Status.SUCCESS -> {
+                    transferProgress.value = 100
+                    status.value = "Transfer complete"
+                }
+                PayloadTransferUpdate.Status.FAILURE -> status.value = "Transfer failed"
+                PayloadTransferUpdate.Status.CANCELED -> status.value = "Transfer canceled"
+            }
         }
     }
 
@@ -99,6 +151,41 @@ class NearbyManager(context: Context) {
         status.value = "Connection declined"
     }
 
+    fun sendFile(uri: Uri, name: String) {
+        val endpoint = connectedPeer.value
+        if (endpoint == null) {
+            status.value = "Connect to a nearby device first"
+            return
+        }
+        status.value = "Preparing $name…"
+        transferLabel.value = name
+        transferProgress.value = 0
+        io.execute {
+            val cached = File(context.cacheDir, "outgoing_${System.currentTimeMillis()}_${safeName(name)}")
+            runCatching {
+                context.contentResolver.openInputStream(uri)?.use { input ->
+                    FileOutputStream(cached).use { output -> input.copyTo(output) }
+                } ?: error("Unable to read selected file")
+                val metadata = Payload.fromBytes(name.toByteArray(Charsets.UTF_8))
+                client.sendPayload(endpoint, metadata).addOnFailureListener { failure ->
+                    main.post { status.value = "Could not send file name: ${failure.localizedMessage ?: "unknown error"}" }
+                }
+                client.sendPayload(endpoint, Payload.fromFile(cached))
+                    .addOnSuccessListener { main.post { status.value = "Sending $name…" } }
+                    .addOnFailureListener { failure ->
+                        main.post { status.value = "Send failed: ${failure.localizedMessage ?: "unknown error"}" }
+                    }
+            }.onFailure { failure ->
+                main.post { status.value = "Could not prepare file: ${failure.localizedMessage ?: "unknown error"}" }
+            }
+        }
+    }
+
+    fun removeReceived(file: ReceivedShareFile) {
+        receivedFiles.remove(file)
+        file.file.delete()
+    }
+
     fun stopDiscovery() {
         client.stopDiscovery()
         client.stopAdvertising()
@@ -111,6 +198,15 @@ class NearbyManager(context: Context) {
         pendingRequest.value = null
         status.value = "Disconnected"
     }
+
+    fun close() {
+        stopDiscovery()
+        disconnect()
+        io.shutdown()
+    }
+
+    private fun safeName(name: String): String =
+        name.substringAfterLast('/').replace(Regex("[^A-Za-z0-9._-]"), "_").take(100).ifBlank { "shared_file" }
 
     companion object {
         const val SERVICE_ID = "com.momoandmimi.share"
