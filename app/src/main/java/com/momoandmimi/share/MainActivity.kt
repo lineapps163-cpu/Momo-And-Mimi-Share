@@ -169,6 +169,34 @@ private fun MomoShare(nearby: NearbyManager, onShare:(List<ShareFile>)->Unit) {
     val t = labels(language)
     var showSplash by rememberSaveable { mutableStateOf(true) }
     LaunchedEffect(Unit) { delay(1900); showSplash = false }
+    var fileMessage by remember { mutableStateOf("") }
+    val scope = rememberCoroutineScope()
+    val scanPhoneFiles: () -> Unit = {
+        scope.launch {
+            fileMessage = tr(language,"Scanning phone storage…","ဖုန်းထဲရှိဖိုင်များ ရှာဖွေနေသည်…","端末内のファイルを検索中…")
+            val found = withContext(Dispatchers.IO) { queryPhoneFiles(context) }
+            files.clear()
+            files.addAll(found)
+            fileMessage = tr(language,"Found ","တွေ့ရှိသောဖိုင် ","見つかったファイル ") + found.size
+        }
+    }
+    val mediaPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+        if (result.values.any { it }) scanPhoneFiles()
+        else fileMessage = tr(language,"Permission denied. Use Browse storage.","ခွင့်ပြုချက်မရပါ။ Browse storage ကိုသုံးပါ။","権限がありません。ストレージ参照を使用してください。")
+    }
+    val requestPhoneScan: () -> Unit = {
+        val required = mediaPermissions()
+        if (required.any { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }) scanPhoneFiles()
+        else mediaPermissionLauncher.launch(required)
+    }
+    LaunchedEffect(showSplash) {
+        if (!showSplash) {
+            val required = mediaPermissions()
+            if (required.any { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }) scanPhoneFiles()
+            else mediaPermissionLauncher.launch(required)
+        }
+    }
+
     val background = if (dark) ink else Color(0xFFF1F2F8)
     val surface = if (dark) panelDark else Color.White
     val foreground = if (dark) paper else Color(0xFF172039)
