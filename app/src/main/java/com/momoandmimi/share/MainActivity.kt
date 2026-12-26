@@ -40,7 +40,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
 
-private data class ShareFile(val uri: Uri, val name: String, val bytes: Long?, val mime: String?)
+private data class ShareFile(val uri: Uri, val name: String, val bytes: Long?, val mime: String?, val selected: Boolean = false)
 private enum class Page { HOME, FILES, TRANSFERS, SETTINGS }
 private enum class Kind { ALL, IMAGE, VIDEO, DOC, OTHER }
 
@@ -207,7 +207,7 @@ private fun MomoShare(nearby: NearbyManager, onShare:(List<ShareFile>)->Unit) {
         uris.forEach { uri ->
             if (files.none { it.uri == uri }) {
                 val meta = fileMetadata(uri)
-                files.add(ShareFile(uri, meta.first, meta.second, runCatching { uriMime(uri) }.getOrNull()))
+                files.add(ShareFile(uri, meta.first, meta.second, runCatching { uriMime(uri) }.getOrNull(), selected = true))
             }
         }
         pageName = Page.FILES.name
@@ -232,7 +232,7 @@ private fun MomoShare(nearby: NearbyManager, onShare:(List<ShareFile>)->Unit) {
                     when(page) {
                         Page.HOME -> HomePage(t,files,nearby.receivedFiles.size,language,foreground,secondary,surface,dark,nearby,
                             { runNearbyAction("advertise") }, { runNearbyAction("discover") },
-                            { picker.launch(arrayOf("*/*")) }, { onShare(files.toList()) }, { pageName=Page.FILES.name })
+                            { picker.launch(arrayOf("*/*")) }, { onShare(files.filter { it.selected }) }, { pageName=Page.FILES.name })
                         Page.FILES -> FilesPage(t,files,kind,language,foreground,secondary,surface,dark,nearby,fileMessage,
                             { kindName=it.name }, { picker.launch(arrayOf("*/*")) }, requestPhoneScan,
                             { file -> val index=files.indexOfFirst { it.uri==file.uri }; if(index>=0) files[index]=files[index].copy(selected=!files[index].selected) },
