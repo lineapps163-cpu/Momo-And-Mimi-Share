@@ -36,6 +36,8 @@ class NearbyManager(private val context: Context) {
     private data class OutgoingItem(val uri: Uri, val name: String)
     private val outgoingQueue = java.util.ArrayDeque<OutgoingItem>()
     private var sending = false
+    val queuedCount = mutableStateOf(0)
+    val isSending = mutableStateOf(false)
     private var activeFilePayloadId: Long? = null
     private var activeMetadataPayloadId: Long? = null
     private var activeEndpointId: String? = null
@@ -187,6 +189,7 @@ class NearbyManager(private val context: Context) {
             return
         }
         outgoingQueue.addLast(OutgoingItem(uri, name))
+        queuedCount.value = outgoingQueue.size
         status.value = if (sending) "Added $name to transfer queue" else "Preparing $name…"
         processNextOutgoing()
     }
@@ -200,7 +203,9 @@ class NearbyManager(private val context: Context) {
             return
         }
         val item = outgoingQueue.removeFirst()
+        queuedCount.value = outgoingQueue.size
         sending = true
+        isSending.value = true
         transferLabel.value = item.name
         transferProgress.value = 0
         io.execute {
@@ -256,6 +261,8 @@ class NearbyManager(private val context: Context) {
         activeMetadataPayloadId = null
         activeEndpointId = null
         sending = false
+        isSending.value = false
+        queuedCount.value = outgoingQueue.size
         if (outgoingQueue.isNotEmpty()) {
             status.value = "Preparing next file…"
             processNextOutgoing()
@@ -276,11 +283,13 @@ class NearbyManager(private val context: Context) {
     fun disconnect() {
         client.stopAllEndpoints()
         outgoingQueue.clear()
+        queuedCount.value = 0
         activeCachedFile?.delete()
         activeCachedFile = null
         activeFilePayloadId = null
         activeMetadataPayloadId = null
         sending = false
+        isSending.value = false
         connectedPeer.value = null
         pendingRequest.value = null
         status.value = "Disconnected"
