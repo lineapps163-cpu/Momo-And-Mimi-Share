@@ -46,7 +46,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
-import com.google.android.gms.code.scanner.GmsBarcodeScanning
+import com.journeyapps.barcodescanner.ScanContract
+import com.journeyapps.barcodescanner.ScanOptions
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.qrcode.QRCodeWriter
 
@@ -151,15 +152,21 @@ private fun MomoShare(nearby: NearbyManager, onShare:(List<ShareFile>)->Unit) {
                 "advertise" -> nearby.startAdvertising(Build.MODEL ?: "Momo Mimi Phone")
                 "discover" -> nearby.startDiscovery()
                 "quick" -> nearby.startNearby(Build.MODEL ?: "Momo Mimi Phone")
-                "quick" -> nearby.startNearby(Build.MODEL ?: "Momo Mimi Phone")
             }
         } else nearby.status.value = "Nearby permissions are required to find devices"
     }
+    val qrScanner = rememberLauncherForActivityResult(ScanContract()) { result ->
+        val value = result.contents
+        if (value != null) nearby.connectUsingQr(value) else nearby.status.value = "QR scan cancelled"
+    }
     val scanQr: () -> Unit = {
-        GmsBarcodeScanning.getClient(context).startScan()
-            .addOnSuccessListener { barcode -> barcode.rawValue?.let { nearby.connectUsingQr(it) } ?: run { nearby.status.value = "QR code is empty" } }
-            .addOnCanceledListener { nearby.status.value = "QR scan cancelled" }
-            .addOnFailureListener { nearby.status.value = "QR scanner unavailable" }
+        val options = ScanOptions().apply {
+            setDesiredBarcodeFormats(ScanOptions.QR_CODE)
+            setPrompt("Scan Momo And Mimi Share QR")
+            setBeepEnabled(false)
+            setOrientationLocked(true)
+        }
+        qrScanner.launch(options)
     }
     val runNearbyAction: (String) -> Unit = { action ->
         val required = nearbyPermissions()
