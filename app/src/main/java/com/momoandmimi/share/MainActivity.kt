@@ -692,6 +692,26 @@ private fun NearbyPanel(
             Text(tr(language,"Connect two phones","ဖုန်းနှစ်လုံး ချိတ်ဆက်ရန်","2台の端末を接続"),
                 color = fg, fontSize = 18.sp, fontWeight = FontWeight.Bold)
             Text(nearby.status.value, color = sub, fontSize = 12.sp)
+            Button(onClick = onQuickConnect, modifier = Modifier.fillMaxWidth().height(56.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = mint), shape = RoundedCornerShape(16.dp)) {
+                Text(tr(language,"FIND NEARBY PHONES","အနီးအနားဖုန်းများ ရှာရန်","近くの端末を検索"),
+                    color = ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            }
+            if (nearby.peers.isNotEmpty()) {
+                Text(tr(language,"AVAILABLE DEVICES — tap to connect","တွေ့ရှိသောဖုန်းများ — နှိပ်၍ ချိတ်ဆက်ပါ","見つかった端末 — タップして接続"),
+                    color = fg, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                nearby.peers.toList().forEach { peer ->
+                    OutlinedButton(onClick = { nearby.connect(peer, Build.MODEL ?: "Momo Mimi Phone") },
+                        modifier = Modifier.fillMaxWidth()) {
+                        Text("▣  " + peer.name + "   •   CONNECT", color = fg, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            } else {
+                Text(tr(language,"Open this app on both phones and tap FIND NEARBY PHONES on both. Select the other phone when it appears.",
+                    "ဖုန်းနှစ်လုံးစလုံးတွင် App ဖွင့်ပြီး FIND NEARBY PHONES ကိုနှိပ်ပါ။ တစ်ဖက်ဖုန်းပေါ်လာလျှင် ရွေးချယ်ပါ။",
+                    "両方の端末でアプリを開き、近くの端末を検索を押してください。相手が表示されたら選択します。"),
+                    color = sub, fontSize = 11.sp)
+            }
             Button(onClick = onShowQr, modifier = Modifier.fillMaxWidth().height(56.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = lilac), shape = RoundedCornerShape(16.dp)) {
                 Text(tr(language,"RECEIVE  •  Show my QR","လက်ခံမည်  •  QR ပြရန်","受信 • QRを表示"),
