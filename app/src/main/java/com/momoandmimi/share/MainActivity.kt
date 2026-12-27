@@ -46,6 +46,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
+import com.google.android.gms.code.scanner.GmsBarcodeScanning
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.qrcode.QRCodeWriter
 
 private data class ShareFile(val uri: Uri, val name: String, val bytes: Long?, val mime: String?, val selected: Boolean = false)
 private enum class Page { HOME, FILES, TRANSFERS, SETTINGS }
@@ -152,12 +155,19 @@ private fun MomoShare(nearby: NearbyManager, onShare:(List<ShareFile>)->Unit) {
             }
         } else nearby.status.value = "Nearby permissions are required to find devices"
     }
+    val scanQr: () -> Unit = {
+        GmsBarcodeScanning.getClient(context).startScan()
+            .addOnSuccessListener { barcode -> barcode.rawValue?.let { nearby.connectUsingQr(it) } ?: run { nearby.status.value = "QR code is empty" } }
+            .addOnCanceledListener { nearby.status.value = "QR scan cancelled" }
+            .addOnFailureListener { nearby.status.value = "QR scanner unavailable" }
+    }
     val runNearbyAction: (String) -> Unit = { action ->
         val required = nearbyPermissions()
         if (required.all { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }) {
             when (action) {
                 "advertise" -> nearby.startAdvertising(Build.MODEL ?: "Momo Mimi Phone")
                 "discover" -> nearby.startDiscovery()
+                "quick" -> nearby.startNearby(Build.MODEL ?: "Momo Mimi Phone")
             }
         } else {
             pendingNearbyAction = action
@@ -236,6 +246,7 @@ private fun MomoShare(nearby: NearbyManager, onShare:(List<ShareFile>)->Unit) {
                     when(page) {
                         Page.HOME -> HomePage(t,files,nearby.receivedFiles.size,language,foreground,secondary,surface,dark,nearby,
                             { runNearbyAction("advertise") }, { runNearbyAction("discover") }, { runNearbyAction("quick") },
+                            { nearby.startQrAdvertising() }, scanQr,
                             { picker.launch(arrayOf("*/*")) }, { onShare(files.filter { it.selected }) }, { pageName=Page.FILES.name })
                         Page.FILES -> FilesPage(t,files,kind,language,foreground,secondary,surface,dark,nearby,fileMessage,
                             { kindName=it.name }, { picker.launch(arrayOf("*/*")) }, requestPhoneScan,
@@ -245,7 +256,8 @@ private fun MomoShare(nearby: NearbyManager, onShare:(List<ShareFile>)->Unit) {
                             { onShare(files.filter { it.selected }) },
                             { files.filter { it.selected }.forEach { file -> nearby.sendFile(file.uri, file.name) } })
                         Page.TRANSFERS -> TransfersPage(t,language,foreground,secondary,surface,nearby,saveReceived,
-                            { runNearbyAction("advertise") }, { runNearbyAction("discover") }, { runNearbyAction("quick") })
+                            { runNearbyAction("advertise") }, { runNearbyAction("discover") }, { runNearbyAction("quick") },
+                            { nearby.startQrAdvertising() }, scanQr)
                         Page.SETTINGS -> SettingsPage(t,language,dark,foreground,secondary,surface,
                             { language=it }, { dark=it })
                     }
@@ -265,7 +277,7 @@ private fun MomoShare(nearby: NearbyManager, onShare:(List<ShareFile>)->Unit) {
 
 @Composable
 private fun HomePage(t:Labels,files:List<ShareFile>,receivedCount:Int,language:String,fg:Color,sub:Color,surface:Color,dark:Boolean,
-    nearby:NearbyManager,onAdvertise:()->Unit,onDiscover:()->Unit,onQuickConnect:()->Unit,pick:()->Unit,share:()->Unit,openFiles:()->Unit) {
+    nearby:NearbyManager,onAdvertise:()->Unit,onDiscover:()->Unit,onQuickConnect:()->Unit,onShowQr:()->Unit,onScanQr:()->Unit,pick:()->Unit,share:()->Unit,openFiles:()->Unit) {
     Column(Modifier.padding(horizontal=18.dp),verticalArrangement=Arrangement.spacedBy(15.dp)) {
         Card(shape=RoundedCornerShape(28.dp),colors=CardDefaults.cardColors(containerColor=surface),modifier=Modifier.fillMaxWidth()) {
             Column(Modifier.background(Brush.linearGradient(if(dark) listOf(Color(0xFF302B5D),Color(0xFF173C4B)) else listOf(Color(0xFFE8E2FF),Color(0xFFDDF8F0)))).padding(22.dp)) {
@@ -288,7 +300,7 @@ private fun HomePage(t:Labels,files:List<ShareFile>,receivedCount:Int,language:S
             StatCard(tr(language,"Received","လက်ခံရရှိ","受信済み"),receivedCount.toString(),surface,fg,sub,Modifier.weight(1f))
         }
         Text(tr(language,"CONNECT DEVICES","ဖုန်းချိတ်ဆက်ရန်","デバイス接続").uppercase(),color=sub,fontSize=10.sp,fontWeight=FontWeight.Bold,letterSpacing=1.3.sp)
-        NearbyPanel(nearby,language,fg,sub,surface,onAdvertise,onDiscover,onQuickConnect)
+        NearbyPanel(nearby,language,fg,sub,surface,onAdvertise,onDiscover,onQuickConnect,onShowQr,onScanQr)
         Text(tr(language,"READY TO SHARE","မျှဝေရန်အသင့်","共有の準備").uppercase(),color=sub,fontSize=10.sp,fontWeight=FontWeight.Bold,letterSpacing=1.3.sp)
         Card(colors=CardDefaults.cardColors(containerColor=surface),shape=RoundedCornerShape(22.dp)) {
             Column(Modifier.padding(17.dp)) {
@@ -447,7 +459,7 @@ private fun FilePreviewDialog(file: ShareFile, onDismiss: () -> Unit) {
 @Composable
 private fun TransfersPage(
     t:Labels,language:String,fg:Color,sub:Color,surface:Color,nearby:NearbyManager,
-    onSave:(ReceivedShareFile)->Unit,onAdvertise:()->Unit,onDiscover:()->Unit,onQuickConnect:()->Unit
+    onSave:(ReceivedShareFile)->Unit,onAdvertise:()->Unit,onDiscover:()->Unit,onQuickConnect:()->Unit,onShowQr:()->Unit,onScanQr:()->Unit
 ) {
     Column(Modifier.padding(horizontal=18.dp),verticalArrangement=Arrangement.spacedBy(14.dp)) {
         Text(t.transfers,color=fg,fontSize=25.sp,fontWeight=FontWeight.ExtraBold)
@@ -660,7 +672,8 @@ private fun nearbyPermissions(): Array<String> = when {
 @Composable
 private fun NearbyPanel(
     nearby: NearbyManager, language:String, fg: Color, sub: Color, surface: Color,
-    onAdvertise: () -> Unit, onDiscover: () -> Unit, onQuickConnect: () -> Unit
+    onAdvertise: () -> Unit, onDiscover: () -> Unit, onQuickConnect: () -> Unit,
+    onShowQr: () -> Unit, onScanQr: () -> Unit
 ) {
     val request = nearby.pendingRequest.value
     Card(colors = CardDefaults.cardColors(containerColor = surface), shape = RoundedCornerShape(22.dp)) {
@@ -668,6 +681,14 @@ private fun NearbyPanel(
             Text(nearby.status.value, color = fg, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             Button(onClick = onQuickConnect, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = mint)) {
                 Text(tr(language,"Quick connect — visible + search","အမြန်ချိတ်ဆက်ရန် — ဖုန်းမြင်နိုင်ရန်နှင့် ရှာဖွေရန်","クイック接続 — 公開して検索"), color = ink, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = onShowQr, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = lilac)) {
+                    Text(tr(language,"Show my QR","ကျွန်ုပ်၏ QR ပြရန်","QRコードを表示"), color = ink, fontSize = 11.sp)
+                }
+                OutlinedButton(onClick = onScanQr, modifier = Modifier.weight(1f)) {
+                    Text(tr(language,"Scan QR","QR ဖတ်ရန်","QRをスキャン"), color = fg, fontSize = 11.sp)
+                }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = onAdvertise, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = lilac)) {
@@ -700,6 +721,24 @@ private fun NearbyPanel(
             }
             Text(tr(language,"Phone A: tap Make visible. Phone B: tap Find devices. Then connect and verify the same code on both phones.","ဖုန်း A တွင် Make visible၊ ဖုန်း B တွင် Find devices နှိပ်ပါ။ ထို့နောက် Connect နှိပ်ပြီး ကုဒ်တူညီကြောင်း စစ်ဆေးပါ။","端末Aで公開、端末Bで検索を押します。接続後、両方の認証コードを確認してください。"), color = sub, fontSize = 10.sp)
         }
+    }
+    val qrValue = nearby.qrPayload.value
+    if (qrValue != null) {
+        val qrBitmap = remember(qrValue) {
+            val matrix = QRCodeWriter().encode(qrValue, BarcodeFormat.QR_CODE, 720, 720)
+            Bitmap.createBitmap(720, 720, Bitmap.Config.ARGB_8888).apply {
+                for (x in 0 until 720) for (y in 0 until 720) setPixel(x, y, if (matrix[x, y]) android.graphics.Color.BLACK else android.graphics.Color.WHITE)
+            }
+        }
+        AlertDialog(
+            onDismissRequest = { nearby.qrPayload.value = null; nearby.stopDiscovery() },
+            title = { Text(tr(language,"Scan to connect","ချိတ်ဆက်ရန် QR ဖတ်ပါ","スキャンして接続")) },
+            text = { Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                androidx.compose.foundation.Image(qrBitmap.asImageBitmap(), contentDescription = "Momo Mimi pairing QR", modifier = Modifier.fillMaxWidth().aspectRatio(1f))
+                Text(tr(language,"Keep this screen open while the other phone scans.","တစ်ဖက်ဖုန်းက QR ဖတ်နေစဉ် ဒီစာမျက်နှာကို ဖွင့်ထားပါ။","相手の端末がスキャンするまでこの画面を開いたままにしてください。"), fontSize = 12.sp)
+            } },
+            confirmButton = { TextButton(onClick = { nearby.qrPayload.value = null; nearby.stopDiscovery() }) { Text("Close") } }
+        )
     }
     if (request != null) {
         AlertDialog(
