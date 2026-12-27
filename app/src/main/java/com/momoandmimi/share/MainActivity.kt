@@ -235,7 +235,7 @@ private fun MomoShare(nearby: NearbyManager, onShare:(List<ShareFile>)->Unit) {
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
                     when(page) {
                         Page.HOME -> HomePage(t,files,nearby.receivedFiles.size,language,foreground,secondary,surface,dark,nearby,
-                            { runNearbyAction("advertise") }, { runNearbyAction("discover") },
+                            { runNearbyAction("advertise") }, { runNearbyAction("discover") }, { runNearbyAction("quick") },
                             { picker.launch(arrayOf("*/*")) }, { onShare(files.filter { it.selected }) }, { pageName=Page.FILES.name })
                         Page.FILES -> FilesPage(t,files,kind,language,foreground,secondary,surface,dark,nearby,fileMessage,
                             { kindName=it.name }, { picker.launch(arrayOf("*/*")) }, requestPhoneScan,
@@ -265,7 +265,7 @@ private fun MomoShare(nearby: NearbyManager, onShare:(List<ShareFile>)->Unit) {
 
 @Composable
 private fun HomePage(t:Labels,files:List<ShareFile>,receivedCount:Int,language:String,fg:Color,sub:Color,surface:Color,dark:Boolean,
-    nearby:NearbyManager,onAdvertise:()->Unit,onDiscover:()->Unit,pick:()->Unit,share:()->Unit,openFiles:()->Unit) {
+    nearby:NearbyManager,onAdvertise:()->Unit,onDiscover:()->Unit,onQuickConnect:()->Unit,pick:()->Unit,share:()->Unit,openFiles:()->Unit) {
     Column(Modifier.padding(horizontal=18.dp),verticalArrangement=Arrangement.spacedBy(15.dp)) {
         Card(shape=RoundedCornerShape(28.dp),colors=CardDefaults.cardColors(containerColor=surface),modifier=Modifier.fillMaxWidth()) {
             Column(Modifier.background(Brush.linearGradient(if(dark) listOf(Color(0xFF302B5D),Color(0xFF173C4B)) else listOf(Color(0xFFE8E2FF),Color(0xFFDDF8F0)))).padding(22.dp)) {
@@ -452,7 +452,7 @@ private fun TransfersPage(
     Column(Modifier.padding(horizontal=18.dp),verticalArrangement=Arrangement.spacedBy(14.dp)) {
         Text(t.transfers,color=fg,fontSize=25.sp,fontWeight=FontWeight.ExtraBold)
         Text(tr(language,"CONNECT TO ANOTHER PHONE","အခြားဖုန်းတစ်လုံးနှင့် ချိတ်ဆက်ရန်","別の端末に接続"),color=sub,fontSize=10.sp,fontWeight=FontWeight.Bold)
-        NearbyPanel(nearby,language,fg,sub,surface,onAdvertise,onDiscover)
+        NearbyPanel(nearby,language,fg,sub,surface,onAdvertise,onDiscover,onQuickConnect)
         Card(colors=CardDefaults.cardColors(containerColor=surface),shape=RoundedCornerShape(24.dp)) {
             Column(Modifier.fillMaxWidth().padding(18.dp),verticalArrangement=Arrangement.spacedBy(9.dp)) {
                 Text(nearby.status.value,color=fg,fontWeight=FontWeight.SemiBold,fontSize=13.sp)
