@@ -242,7 +242,8 @@ private fun MomoShare(nearby: NearbyManager, onShare:(List<ShareFile>)->Unit) {
                             { files.indices.forEach { index -> files[index]=files[index].copy(selected=false) } },
                             { onShare(files.filter { it.selected }) },
                             { files.filter { it.selected }.forEach { file -> nearby.sendFile(file.uri, file.name) } })
-                        Page.TRANSFERS -> TransfersPage(t,language,foreground,secondary,surface,nearby,saveReceived)
+                        Page.TRANSFERS -> TransfersPage(t,language,foreground,secondary,surface,nearby,saveReceived,
+                            { runNearbyAction("advertise") }, { runNearbyAction("discover") })
                         Page.SETTINGS -> SettingsPage(t,language,dark,foreground,secondary,surface,
                             { language=it }, { dark=it })
                     }
@@ -443,10 +444,13 @@ private fun FilePreviewDialog(file: ShareFile, onDismiss: () -> Unit) {
 
 @Composable
 private fun TransfersPage(
-    t:Labels,language:String,fg:Color,sub:Color,surface:Color,nearby:NearbyManager,onSave:(ReceivedShareFile)->Unit
+    t:Labels,language:String,fg:Color,sub:Color,surface:Color,nearby:NearbyManager,
+    onSave:(ReceivedShareFile)->Unit,onAdvertise:()->Unit,onDiscover:()->Unit
 ) {
     Column(Modifier.padding(horizontal=18.dp),verticalArrangement=Arrangement.spacedBy(14.dp)) {
         Text(t.transfers,color=fg,fontSize=25.sp,fontWeight=FontWeight.ExtraBold)
+        Text(tr(language,"CONNECT TO ANOTHER PHONE","အခြားဖုန်းတစ်လုံးနှင့် ချိတ်ဆက်ရန်","別の端末に接続"),color=sub,fontSize=10.sp,fontWeight=FontWeight.Bold)
+        NearbyPanel(nearby,language,fg,sub,surface,onAdvertise,onDiscover)
         Card(colors=CardDefaults.cardColors(containerColor=surface),shape=RoundedCornerShape(24.dp)) {
             Column(Modifier.fillMaxWidth().padding(18.dp),verticalArrangement=Arrangement.spacedBy(9.dp)) {
                 Text(nearby.status.value,color=fg,fontWeight=FontWeight.SemiBold,fontSize=13.sp)
