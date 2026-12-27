@@ -46,6 +46,7 @@ class NearbyManager(private val context: Context) {
     private val outgoingQueue = java.util.ArrayDeque<OutgoingItem>()
     private var sending = false
     private var lastOutgoingSuccess = false
+    val completedTransferCount = mutableStateOf(0)
     val queuedCount = mutableStateOf(0)
     val isSending = mutableStateOf(false)
     private var activeFilePayloadId: Long? = null
@@ -352,6 +353,7 @@ class NearbyManager(private val context: Context) {
                 main.post {
                     receivedFiles.add(ReceivedShareFile(System.currentTimeMillis(), name, target))
                     transferHistory.add(0, TransferHistoryItem(System.currentTimeMillis(), name, "Received", true, target.length()))
+                    completedTransferCount.value += 1
                     while (transferHistory.size > 50) transferHistory.removeAt(transferHistory.lastIndex)
                     persistReceivedFiles()
                     transferProgress.value = 100
@@ -387,6 +389,7 @@ class NearbyManager(private val context: Context) {
         val completedBytes = activeCachedFile?.length()
         if (completedName.isNotBlank()) {
             transferHistory.add(0, TransferHistoryItem(System.currentTimeMillis(), completedName, "Sent", lastOutgoingSuccess, completedBytes))
+            if (lastOutgoingSuccess) completedTransferCount.value += 1
             while (transferHistory.size > 50) transferHistory.removeAt(transferHistory.lastIndex)
         }
         activeCachedFile?.delete()
