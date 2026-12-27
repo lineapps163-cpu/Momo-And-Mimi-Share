@@ -26,6 +26,9 @@ class NearbyManager(private val context: Context) {
     private val io = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
     val peers = mutableStateListOf<NearbyPeer>()
+    val qrPayload = mutableStateOf<String?>(null)
+    private var pendingQrToken: String? = null
+    private var localQrToken: String? = null
     val receivedFiles = mutableStateListOf<ReceivedShareFile>()
     val transferHistory = mutableStateListOf<TransferHistoryItem>()
     var status = mutableStateOf("Not connected")
@@ -154,6 +157,11 @@ class NearbyManager(private val context: Context) {
         override fun onEndpointFound(endpointId: String, info: DiscoveredEndpointInfo) {
             if (info.serviceId == SERVICE_ID && peers.none { it.id == endpointId }) {
                 peers.add(NearbyPeer(endpointId, info.endpointName))
+                val target = pendingQrToken
+                if (target != null && info.endpointName == "MOMOQR:$target") {
+                    pendingQrToken = null
+                    connect(NearbyPeer(endpointId, info.endpointName), "Momo Mimi Phone")
+                }
             }
         }
         override fun onEndpointLost(endpointId: String) {
@@ -211,6 +219,35 @@ class NearbyManager(private val context: Context) {
                     .addOnFailureListener { status.value = "Visible, but search failed: ${it.localizedMessage ?: "unknown error"}" }
             }
             .addOnFailureListener { status.value = "Could not become visible: ${it.localizedMessage ?: "unknown error"}" }
+    }
+
+    fun startQrAdvertising() {
+        readinessIssue()?.let { status.value = it; return }
+        val token = (100000..999999).random().toString()
+        localQrToken = token
+        qrPayload.value = "MOMOMIMI-SHARE:$token"
+        status.value = "Creating secure QR pairing…"
+        val options = AdvertisingOptions.Builder().setStrategy(Strategy.P2P_CLUSTER).build()
+        client.stopAdvertising()
+        client.startAdvertising("MOMOQR:$token", SERVICE_ID, lifecycleCallback, options)
+            .addOnSuccessListener { status.value = "QR ready. Let the other phone scan this code." }
+            .addOnFailureListener { qrPayload.value = null; status.value = "QR advertising failed: ${it.localizedMessage ?: "unknown error"}" }
+    }
+
+    fun connectUsingQr(raw: String) {
+        val token = raw.removePrefix("MOMOMIMI-SHARE:")
+        if (!raw.startsWith("MOMOMIMI-SHARE:") || token.length != 6 || token.any { !it.isDigit() }) {
+            status.value = "This is not a Momo And Mimi Share QR code"
+            return
+        }
+        pendingQrToken = token
+        peers.clear()
+        status.value = "Scanning for the phone that created this QR…"
+        val options = DiscoveryOptions.Builder().setStrategy(Strategy.P2P_CLUSTER).build()
+        client.stopDiscovery()
+        client.startDiscovery(SERVICE_ID, discoveryCallback, options)
+            .addOnSuccessListener { status.value = "QR accepted. Finding its phone…" }
+            .addOnFailureListener { pendingQrToken = null; status.value = "Could not find QR device: ${it.localizedMessage ?: "unknown error"}" }
     }
 
     fun connect(peer: NearbyPeer, deviceName: String) {
