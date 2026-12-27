@@ -144,19 +144,6 @@ private fun MomoShare(nearby: NearbyManager, onShare:(List<ShareFile>)->Unit) {
         saveReceivedLauncher.launch(received.name)
     }
     var pendingNearbyAction by remember { mutableStateOf<String?>(null) }
-    val nearbyPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
-        val action = pendingNearbyAction
-        pendingNearbyAction = null
-        if (result.values.all { it }) {
-            when (action) {
-                "advertise" -> nearby.startAdvertising(Build.MODEL ?: "Momo Mimi Phone")
-                "discover" -> nearby.startDiscovery()
-                "quick" -> nearby.startNearby(Build.MODEL ?: "Momo Mimi Phone")
-                "qr" -> nearby.startQrAdvertising()
-                "scan" -> scanQr()
-            }
-        } else nearby.status.value = "Nearby permissions are required to find devices"
-    }
     val qrScanner = rememberLauncherForActivityResult(ScanContract()) { result ->
         val value = result.contents
         if (value != null) nearby.connectUsingQr(value) else nearby.status.value = "QR scan cancelled"
@@ -169,6 +156,19 @@ private fun MomoShare(nearby: NearbyManager, onShare:(List<ShareFile>)->Unit) {
             setOrientationLocked(true)
         }
         qrScanner.launch(options)
+    }
+    val nearbyPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+        val action = pendingNearbyAction
+        pendingNearbyAction = null
+        if (result.values.all { it }) {
+            when (action) {
+                "advertise" -> nearby.startAdvertising(Build.MODEL ?: "Momo Mimi Phone")
+                "discover" -> nearby.startDiscovery()
+                "quick" -> nearby.startNearby(Build.MODEL ?: "Momo Mimi Phone")
+                "qr" -> nearby.startQrAdvertising()
+                "scan" -> scanQr()
+            }
+        } else nearby.status.value = "Nearby permissions are required to find devices"
     }
     val runNearbyAction: (String) -> Unit = { action ->
         val required = nearbyPermissions()
