@@ -50,6 +50,14 @@ import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.qrcode.QRCodeWriter
+import com.google.android.gms.ads.AdRequest
+import com.google.android.gms.ads.AdSize
+import com.google.android.gms.ads.AdView
+import com.google.android.gms.ads.MobileAds
+import com.google.android.gms.ads.LoadAdError
+import com.google.android.gms.ads.interstitial.InterstitialAd
+import com.google.android.gms.ads.interstitial.InterstitialAdLoadCallback
+import com.google.android.gms.ads.FullScreenContentCallback
 
 private data class ShareFile(val uri: Uri, val name: String, val bytes: Long?, val mime: String?, val selected: Boolean = false)
 private enum class Page { HOME, FILES, TRANSFERS, SETTINGS }
@@ -60,10 +68,34 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         currentResolver = contentResolver
         nearbyManager = NearbyManager(this)
-        setContent { MomoShare(nearbyManager) { shareFiles(it) } }
+        MobileAds.initialize(this) { loadInterstitialAd() }
+        setContent { MomoShare(nearbyManager, { showInterstitialAd() }) { shareFiles(it) } }
     }
 
     private lateinit var nearbyManager: NearbyManager
+    private var interstitialAd: InterstitialAd? = null
+
+    private fun loadInterstitialAd() {
+        InterstitialAd.load(
+            this,
+            "ca-app-pub-3940256099942544/1033173712",
+            AdRequest.Builder().build(),
+            object : InterstitialAdLoadCallback() {
+                override fun onAdLoaded(ad: InterstitialAd) { interstitialAd = ad }
+                override fun onAdFailedToLoad(error: LoadAdError) { interstitialAd = null }
+            }
+        )
+    }
+
+    private fun showInterstitialAd() {
+        val ad = interstitialAd ?: return
+        interstitialAd = null
+        ad.fullScreenContentCallback = object : FullScreenContentCallback() {
+            override fun onAdDismissedFullScreenContent() { loadInterstitialAd() }
+            override fun onAdFailedToShowFullScreenContent(error: com.google.android.gms.ads.AdError) { loadInterstitialAd() }
+        }
+        ad.show(this)
+    }
 
     override fun onDestroy() {
         nearbyManager.close()
@@ -123,8 +155,12 @@ private fun labels(language:String): Labels = when(language) {
 }
 
 @Composable
-private fun MomoShare(nearby: NearbyManager, onShare:(List<ShareFile>)->Unit) {
+private fun MomoShare(nearby: NearbyManager, onTransferAdBreak:()->Unit, onShare:(List<ShareFile>)->Unit) {
     val files = remember { mutableStateListOf<ShareFile>() }
+    LaunchedEffect(nearby.completedTransferCount.value) {
+        val completed = nearby.completedTransferCount.value
+        if (completed > 0 && completed % 3 == 0) onTransferAdBreak()
+    }
     val context = LocalContext.current
     var pendingSave by remember { mutableStateOf<ReceivedShareFile?>(null) }
     val saveReceivedLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { destination ->
@@ -278,6 +314,7 @@ private fun MomoShare(nearby: NearbyManager, onShare:(List<ShareFile>)->Unit) {
                     }
                     Spacer(Modifier.height(22.dp))
                 }
+                if (page != Page.SETTINGS) AdMobBanner()
                 NavigationBar(containerColor=surface) {
                     listOf(Page.HOME to t.home,Page.FILES to t.files,Page.TRANSFERS to t.transfers,Page.SETTINGS to t.settings).forEach { (destination,title) ->
                         NavigationBarItem(selected=page==destination,onClick={pageName=destination.name},
@@ -782,4 +819,25 @@ private fun NearbyPanel(
             dismissButton = { TextButton(onClick = { nearby.rejectRequest() }) { Text(tr(language,"Decline","ငြင်းပယ်မည်","拒否")) } }
         )
     }
+}
+
+ 
+@Composable
+private fun AdMobBanner() {
+    val context = LocalContext.current
+    val width = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
+    val adView = remember(context) {
+        AdView(context).apply {
+            adUnitId = "ca-app-pub-3940256099942544/9214589741"
+            setAdSize(AdSize.getCurrentOrientationAnchoredAdaptiveBannerAdSize(context, width))
+            loadAd(AdRequest.Builder().build())
+        }
+    }
+    DisposableEffect(adView) {
+        onDispose { adView.destroy() }
+    }
+    AndroidView(
+        factory = { adView },
+        modifier = Modifier.fillMaxWidth().wrapContentHeight()
+    )
 }
