@@ -154,6 +154,7 @@ private fun MomoShare(nearby: NearbyManager, onShare:(List<ShareFile>)->Unit) {
             setPrompt("Scan Momo And Mimi Share QR")
             setBeepEnabled(false)
             setOrientationLocked(true)
+            setCameraId(0)
         }
         qrScanner.launch(options)
     }
@@ -168,7 +169,10 @@ private fun MomoShare(nearby: NearbyManager, onShare:(List<ShareFile>)->Unit) {
                 "qr" -> nearby.startQrAdvertising()
                 "scan" -> scanQr()
             }
-        } else nearby.status.value = "Nearby permissions are required to find devices"
+        } else {
+            val denied = result.filterValues { !it }.keys.joinToString()
+            nearby.status.value = "Permission denied: $denied. Allow Nearby devices permissions in Android Settings, then retry."
+        }
     }
     val runNearbyAction: (String) -> Unit = { action ->
         val required = nearbyPermissions()
