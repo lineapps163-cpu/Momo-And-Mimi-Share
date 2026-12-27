@@ -7,6 +7,8 @@ import android.Manifest
 import android.os.Build
 import android.net.Uri
 import android.os.Bundle
+import android.graphics.Bitmap
+import android.util.Size
 import android.provider.OpenableColumns
 import android.provider.MediaStore
 import android.content.ContentUris
@@ -29,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.core.content.ContextCompat
@@ -370,9 +373,7 @@ private fun FilesPage(t:Labels,files:List<ShareFile>,kind:Kind,language:String,f
             filtered.forEach { file ->
                 Card(colors=CardDefaults.cardColors(containerColor=surface),shape=RoundedCornerShape(18.dp)) {
                     Row(Modifier.fillMaxWidth().padding(13.dp),verticalAlignment=Alignment.CenterVertically) {
-                        Box(Modifier.size(43.dp).background(if(dark) raised else Color(0xFFEAE7FA),RoundedCornerShape(13.dp)),contentAlignment=Alignment.Center) {
-                            Text(fileGlyph(file.mime),fontSize=17.sp)
-                        }
+                        FileThumbnail(file=file, dark=dark, modifier=Modifier.size(58.dp))
                         Column(Modifier.weight(1f).padding(horizontal=11.dp)) {
                             Text(file.name,color=fg,fontSize=12.sp,fontWeight=FontWeight.SemiBold,maxLines=2)
                             Text(sizeText(file.bytes),color=sub,fontSize=10.sp)
@@ -415,6 +416,21 @@ private fun TransfersPage(
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
                     Text(tr(language,"Waiting in queue","တန်းစီစောင့်ဆိုင်းနေသောဖိုင်","待機中のファイル"),color=sub,fontSize=11.sp)
                     Text(nearby.queuedCount.value.toString(),color=fg,fontSize=12.sp,fontWeight=FontWeight.Bold)
+                }
+            }
+        }
+        if (nearby.transferHistory.isNotEmpty()) {
+            Text(tr(language,"Transfer history","လွှဲပြောင်းမှုမှတ်တမ်း","転送履歴"),color=fg,fontWeight=FontWeight.Bold)
+            nearby.transferHistory.forEach { item ->
+                Card(colors=CardDefaults.cardColors(containerColor=surface),shape=RoundedCornerShape(16.dp)) {
+                    Row(Modifier.fillMaxWidth().padding(13.dp),verticalAlignment=Alignment.CenterVertically) {
+                        Text(if(item.direction=="Sent") "↗" else "↙",color=if(item.success) mint else Color(0xFFE59A70),fontSize=23.sp)
+                        Column(Modifier.weight(1f).padding(horizontal=10.dp)) {
+                            Text(item.name,color=fg,fontSize=12.sp,fontWeight=FontWeight.SemiBold,maxLines=1)
+                            Text((if(item.direction=="Sent") tr(language,"Sent","ပို့ပြီး","送信") else tr(language,"Received","လက်ခံရရှိ","受信"))+" • "+sizeText(item.bytes),color=sub,fontSize=10.sp)
+                        }
+                        Text(if(item.success) "✓" else "!",color=if(item.success) mint else Color(0xFFE59A70),fontWeight=FontWeight.Bold)
+                    }
                 }
             }
         }
@@ -483,6 +499,35 @@ private fun SettingsPage(t:Labels,language:String,dark:Boolean,fg:Color,sub:Colo
                 Text(tr(language,"Offline-ready • Nearby Connections","အင်တာနက်မလိုသော မျှဝေမှု • Nearby ချိတ်ဆက်မှု","オフライン対応 • Nearby 接続"),color=sub,fontSize=11.sp)
             }
         }
+    }
+}
+
+@Composable
+private fun FileThumbnail(file: ShareFile, dark: Boolean, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    var bitmap by remember(file.uri) { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(file.uri) {
+        bitmap = withContext(Dispatchers.IO) {
+            runCatching {
+                if (Build.VERSION.SDK_INT >= 29) {
+                    context.contentResolver.loadThumbnail(file.uri, Size(240, 240), null)
+                } else if (file.mime?.startsWith("image/") == true) {
+                    context.contentResolver.openInputStream(file.uri)?.use { android.graphics.BitmapFactory.decodeStream(it) }
+                } else null
+            }.getOrNull()
+        }
+    }
+    Box(modifier.background(if(dark) raised else Color(0xFFEAE7FA),RoundedCornerShape(13.dp)),
+        contentAlignment=Alignment.Center) {
+        if (bitmap != null) {
+            androidx.compose.foundation.Image(bitmap!!.asImageBitmap(),contentDescription=file.name,
+                modifier=Modifier.fillMaxSize(),contentScale=androidx.compose.ui.layout.ContentScale.Crop)
+            if (file.mime?.startsWith("video/")==true) {
+                Box(Modifier.align(Alignment.BottomEnd).padding(4.dp).background(Color(0xAA000000),CircleShape).padding(horizontal=6.dp,vertical=2.dp)) {
+                    Text("▶",color=Color.White,fontSize=9.sp)
+                }
+            }
+        } else Text(fileGlyph(file.mime),fontSize=20.sp,color=if(dark) paper else ink)
     }
 }
 
