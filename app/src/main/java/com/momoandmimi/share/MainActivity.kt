@@ -101,7 +101,7 @@ private fun labels(language:String): Labels = when(language) {
         "MOMO & MIMI SHARE • SIMPLE • SECURE","မျှဝေလိုသော ဓာတ်ပုံ၊ ဗီဒီယိုနှင့် ဖိုင်များကို ရွေးချယ်ပါ။",
         "ဖိုင်ရွေးရန်","မျှဝေရန်","ရွေးထားသောဖိုင်","အားလုံးဖယ်ရှားရန်","အနီးအနားကိရိယာများ",
         "အနီးအနားဖုန်းများကို ရှာဖွေချိတ်ဆက်ပြီး ဖိုင်ပို့လက်ခံနိုင်ပါသည်။",
-        "လွှဲပြောင်းမှု မရှိသေးပါ","လက်ခံရရှိသောဖိုင်များကို Transfers မှတစ်ဆင့် သိမ်းဆည်းနိုင်ပါသည်။ QR နှင့် History ကို ဆက်လက်တည်ဆောက်နေပါသည်။",
+        "လွှဲပြောင်းမှု မရှိသေးပါ","ဖုန်းနှစ်လုံးချိတ်ဆက်ပြီး ဖိုင်လက်ခံရရှိလာပါက ဤနေရာတွင် ပေါ်လာပါမည်။",
         "ဘာသာစကား","အသွင်အပြင်","အမှောင်","အလင်း","အားလုံး","ဓာတ်ပုံ","ဗီဒီယို","စာရွက်စာတမ်း","အခြား","ဖိုင်မရွေးရသေးပါ","အသင့်ဖြစ်ပြီ")
     "日本語" -> Labels("ホーム","ファイル","転送","設定","こんにちは！",
         "MOMO & MIMI SHARE • SIMPLE • SECURE","共有したい写真、動画、ファイルを選択してください。",
@@ -113,7 +113,7 @@ private fun labels(language:String): Labels = when(language) {
         "MOMO & MIMI SHARE • SIMPLE • SECURE","Choose photos, videos and documents you want to share.",
         "Choose files","Share files","Selected files","Clear selection","Nearby devices",
         "Find nearby phones, connect, and send or receive files.","No transfers yet",
-        "Save received files from Transfers. QR pairing and transfer history are still in development.",
+        "Connect another phone above. Sent and received files will appear here when a transfer starts.",
         "Language","Appearance","Dark","Light","All","Images","Videos","Documents","Other",
         "No files selected yet","Ready")
 }
