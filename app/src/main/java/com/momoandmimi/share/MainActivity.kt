@@ -147,6 +147,8 @@ private fun MomoShare(nearby: NearbyManager, onShare:(List<ShareFile>)->Unit) {
             when (action) {
                 "advertise" -> nearby.startAdvertising(Build.MODEL ?: "Momo Mimi Phone")
                 "discover" -> nearby.startDiscovery()
+                "quick" -> nearby.startNearby(Build.MODEL ?: "Momo Mimi Phone")
+                "quick" -> nearby.startNearby(Build.MODEL ?: "Momo Mimi Phone")
             }
         } else nearby.status.value = "Nearby permissions are required to find devices"
     }
@@ -243,7 +245,7 @@ private fun MomoShare(nearby: NearbyManager, onShare:(List<ShareFile>)->Unit) {
                             { onShare(files.filter { it.selected }) },
                             { files.filter { it.selected }.forEach { file -> nearby.sendFile(file.uri, file.name) } })
                         Page.TRANSFERS -> TransfersPage(t,language,foreground,secondary,surface,nearby,saveReceived,
-                            { runNearbyAction("advertise") }, { runNearbyAction("discover") })
+                            { runNearbyAction("advertise") }, { runNearbyAction("discover") }, { runNearbyAction("quick") })
                         Page.SETTINGS -> SettingsPage(t,language,dark,foreground,secondary,surface,
                             { language=it }, { dark=it })
                     }
@@ -286,7 +288,7 @@ private fun HomePage(t:Labels,files:List<ShareFile>,receivedCount:Int,language:S
             StatCard(tr(language,"Received","လက်ခံရရှိ","受信済み"),receivedCount.toString(),surface,fg,sub,Modifier.weight(1f))
         }
         Text(tr(language,"CONNECT DEVICES","ဖုန်းချိတ်ဆက်ရန်","デバイス接続").uppercase(),color=sub,fontSize=10.sp,fontWeight=FontWeight.Bold,letterSpacing=1.3.sp)
-        NearbyPanel(nearby,language,fg,sub,surface,onAdvertise,onDiscover)
+        NearbyPanel(nearby,language,fg,sub,surface,onAdvertise,onDiscover,onQuickConnect)
         Text(tr(language,"READY TO SHARE","မျှဝေရန်အသင့်","共有の準備").uppercase(),color=sub,fontSize=10.sp,fontWeight=FontWeight.Bold,letterSpacing=1.3.sp)
         Card(colors=CardDefaults.cardColors(containerColor=surface),shape=RoundedCornerShape(22.dp)) {
             Column(Modifier.padding(17.dp)) {
@@ -445,7 +447,7 @@ private fun FilePreviewDialog(file: ShareFile, onDismiss: () -> Unit) {
 @Composable
 private fun TransfersPage(
     t:Labels,language:String,fg:Color,sub:Color,surface:Color,nearby:NearbyManager,
-    onSave:(ReceivedShareFile)->Unit,onAdvertise:()->Unit,onDiscover:()->Unit
+    onSave:(ReceivedShareFile)->Unit,onAdvertise:()->Unit,onDiscover:()->Unit,onQuickConnect:()->Unit
 ) {
     Column(Modifier.padding(horizontal=18.dp),verticalArrangement=Arrangement.spacedBy(14.dp)) {
         Text(t.transfers,color=fg,fontSize=25.sp,fontWeight=FontWeight.ExtraBold)
@@ -658,12 +660,15 @@ private fun nearbyPermissions(): Array<String> = when {
 @Composable
 private fun NearbyPanel(
     nearby: NearbyManager, language:String, fg: Color, sub: Color, surface: Color,
-    onAdvertise: () -> Unit, onDiscover: () -> Unit
+    onAdvertise: () -> Unit, onDiscover: () -> Unit, onQuickConnect: () -> Unit
 ) {
     val request = nearby.pendingRequest.value
     Card(colors = CardDefaults.cardColors(containerColor = surface), shape = RoundedCornerShape(22.dp)) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(nearby.status.value, color = fg, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            Button(onClick = onQuickConnect, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = mint)) {
+                Text(tr(language,"Quick connect — visible + search","အမြန်ချိတ်ဆက်ရန် — ဖုန်းမြင်နိုင်ရန်နှင့် ရှာဖွေရန်","クイック接続 — 公開して検索"), color = ink, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = onAdvertise, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = lilac)) {
                     Text(tr(language,"Make visible","အခြားဖုန်းများမြင်နိုင်ရန်","この端末を公開"), color = ink, fontSize = 11.sp)
