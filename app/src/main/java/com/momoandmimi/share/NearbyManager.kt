@@ -194,6 +194,25 @@ class NearbyManager(private val context: Context) {
             .addOnFailureListener { status.value = "Search could not start: ${it.localizedMessage ?: "unknown error"}" }
     }
 
+    fun startNearby(deviceName: String) {
+        readinessIssue()?.let { status.value = it; return }
+        peers.clear()
+        status.value = "Starting nearby mode…"
+        val strategy = Strategy.P2P_CLUSTER
+        val advertising = AdvertisingOptions.Builder().setStrategy(strategy).build()
+        val discovery = DiscoveryOptions.Builder().setStrategy(strategy).build()
+        client.stopAdvertising()
+        client.stopDiscovery()
+        client.startAdvertising(deviceName, SERVICE_ID, lifecycleCallback, advertising)
+            .addOnSuccessListener {
+                status.value = "Visible to nearby devices. Searching…"
+                client.startDiscovery(SERVICE_ID, discoveryCallback, discovery)
+                    .addOnSuccessListener { status.value = "Ready — visible and searching for nearby phones" }
+                    .addOnFailureListener { status.value = "Visible, but search failed: ${it.localizedMessage ?: "unknown error"}" }
+            }
+            .addOnFailureListener { status.value = "Could not become visible: ${it.localizedMessage ?: "unknown error"}" }
+    }
+
     fun connect(peer: NearbyPeer, deviceName: String) {
         status.value = "Requesting connection to ${peer.name}…"
         client.requestConnection(deviceName, peer.id, lifecycleCallback)
