@@ -19,6 +19,7 @@ import java.util.concurrent.Executors
 data class NearbyPeer(val id: String, val name: String)
 data class PendingPeerRequest(val id: String, val name: String, val digits: String)
 data class ReceivedShareFile(val id: Long, val name: String, val file: File)
+data class TransferHistoryItem(val id: Long, val name: String, val direction: String, val success: Boolean, val bytes: Long?)
 
 class NearbyManager(private val context: Context) {
     private val client = Nearby.getConnectionsClient(context.applicationContext)
@@ -26,6 +27,7 @@ class NearbyManager(private val context: Context) {
     private val main = Handler(Looper.getMainLooper())
     val peers = mutableStateListOf<NearbyPeer>()
     val receivedFiles = mutableStateListOf<ReceivedShareFile>()
+    val transferHistory = mutableStateListOf<TransferHistoryItem>()
     var status = mutableStateOf("Not connected")
         private set
     var transferProgress = mutableStateOf(0)
@@ -40,6 +42,7 @@ class NearbyManager(private val context: Context) {
     private data class OutgoingItem(val uri: Uri, val name: String)
     private val outgoingQueue = java.util.ArrayDeque<OutgoingItem>()
     private var sending = false
+    private var lastOutgoingSuccess = false
     val queuedCount = mutableStateOf(0)
     val isSending = mutableStateOf(false)
     private var activeFilePayloadId: Long? = null
@@ -111,6 +114,7 @@ class NearbyManager(private val context: Context) {
                 PayloadTransferUpdate.Status.SUCCESS -> {
                     transferProgress.value = 100
                     status.value = "Transfer complete"
+                    lastOutgoingSuccess = true
                     finishOutgoingItem()
                 }
                 PayloadTransferUpdate.Status.FAILURE -> {
@@ -232,6 +236,7 @@ class NearbyManager(private val context: Context) {
         }
         val item = outgoingQueue.removeFirst()
         queuedCount.value = outgoingQueue.size
+        lastOutgoingSuccess = false
         sending = true
         isSending.value = true
         transferLabel.value = item.name
@@ -274,6 +279,8 @@ class NearbyManager(private val context: Context) {
             }.onSuccess {
                 main.post {
                     receivedFiles.add(ReceivedShareFile(System.currentTimeMillis(), name, target))
+                    transferHistory.add(0, TransferHistoryItem(System.currentTimeMillis(), name, "Received", true, target.length()))
+                    while (transferHistory.size > 50) transferHistory.removeAt(transferHistory.lastIndex)
                     persistReceivedFiles()
                     transferProgress.value = 100
                     transferLabel.value = name
@@ -304,6 +311,12 @@ class NearbyManager(private val context: Context) {
     }
 
     private fun finishOutgoingItem() {
+        val completedName = transferLabel.value
+        val completedBytes = activeCachedFile?.length()
+        if (completedName.isNotBlank()) {
+            transferHistory.add(0, TransferHistoryItem(System.currentTimeMillis(), completedName, "Sent", lastOutgoingSuccess, completedBytes))
+            while (transferHistory.size > 50) transferHistory.removeAt(transferHistory.lastIndex)
+        }
         activeCachedFile?.delete()
         activeCachedFile = null
         activeFilePayloadId = null
