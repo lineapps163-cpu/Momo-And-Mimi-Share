@@ -67,20 +67,15 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun shareFiles(files: List<ShareFile>) {
-        if (files.isEmpty()) return
-        val uris = ArrayList(files.map { it.uri })
-        val intent = if (uris.size == 1) Intent(Intent.ACTION_SEND).apply {
-            type = contentResolver.getType(uris[0]) ?: "*/*"
-            putExtra(Intent.EXTRA_STREAM, uris[0])
-        } else Intent(Intent.ACTION_SEND_MULTIPLE).apply {
-            type = "*/*"
-            putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+        if (files.isEmpty()) {
+            nearbyManager.status.value = "Select files first"
+            return
         }
-        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        val clip = ClipData.newUri(contentResolver, "Momo And Mimi Share", uris.first())
-        uris.drop(1).forEach { clip.addItem(ClipData.Item(it)) }
-        intent.clipData = clip
-        startActivity(Intent.createChooser(intent, "Share with"))
+        if (nearbyManager.connectedPeer.value == null) {
+            nearbyManager.status.value = "Connect to a nearby Momo And Mimi Share device first"
+            return
+        }
+        files.forEach { file -> nearbyManager.sendFile(file.uri, file.name) }
     }
 }
 
