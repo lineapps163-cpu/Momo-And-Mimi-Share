@@ -152,6 +152,8 @@ private fun MomoShare(nearby: NearbyManager, onShare:(List<ShareFile>)->Unit) {
                 "advertise" -> nearby.startAdvertising(Build.MODEL ?: "Momo Mimi Phone")
                 "discover" -> nearby.startDiscovery()
                 "quick" -> nearby.startNearby(Build.MODEL ?: "Momo Mimi Phone")
+                "qr" -> nearby.startQrAdvertising()
+                "scan" -> scanQr()
             }
         } else nearby.status.value = "Nearby permissions are required to find devices"
     }
@@ -175,6 +177,8 @@ private fun MomoShare(nearby: NearbyManager, onShare:(List<ShareFile>)->Unit) {
                 "advertise" -> nearby.startAdvertising(Build.MODEL ?: "Momo Mimi Phone")
                 "discover" -> nearby.startDiscovery()
                 "quick" -> nearby.startNearby(Build.MODEL ?: "Momo Mimi Phone")
+                "qr" -> nearby.startQrAdvertising()
+                "scan" -> scanQr()
             }
         } else {
             pendingNearbyAction = action
@@ -253,7 +257,7 @@ private fun MomoShare(nearby: NearbyManager, onShare:(List<ShareFile>)->Unit) {
                     when(page) {
                         Page.HOME -> HomePage(t,files,nearby.receivedFiles.size,language,foreground,secondary,surface,dark,nearby,
                             { runNearbyAction("advertise") }, { runNearbyAction("discover") }, { runNearbyAction("quick") },
-                            { nearby.startQrAdvertising() }, scanQr,
+                            { runNearbyAction("qr") }, { runNearbyAction("scan") },
                             { picker.launch(arrayOf("*/*")) }, { onShare(files.filter { it.selected }) }, { pageName=Page.FILES.name })
                         Page.FILES -> FilesPage(t,files,kind,language,foreground,secondary,surface,dark,nearby,fileMessage,
                             { kindName=it.name }, { picker.launch(arrayOf("*/*")) }, requestPhoneScan,
@@ -264,7 +268,7 @@ private fun MomoShare(nearby: NearbyManager, onShare:(List<ShareFile>)->Unit) {
                             { files.filter { it.selected }.forEach { file -> nearby.sendFile(file.uri, file.name) } })
                         Page.TRANSFERS -> TransfersPage(t,language,foreground,secondary,surface,nearby,saveReceived,
                             { runNearbyAction("advertise") }, { runNearbyAction("discover") }, { runNearbyAction("quick") },
-                            { nearby.startQrAdvertising() }, scanQr)
+                            { runNearbyAction("qr") }, { runNearbyAction("scan") })
                         Page.SETTINGS -> SettingsPage(t,language,dark,foreground,secondary,surface,
                             { language=it }, { dark=it })
                     }
@@ -684,49 +688,27 @@ private fun NearbyPanel(
 ) {
     val request = nearby.pendingRequest.value
     Card(colors = CardDefaults.cardColors(containerColor = surface), shape = RoundedCornerShape(22.dp)) {
-        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(nearby.status.value, color = fg, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-            Button(onClick = onQuickConnect, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = mint)) {
-                Text(tr(language,"Quick connect — visible + search","အမြန်ချိတ်ဆက်ရန် — ဖုန်းမြင်နိုင်ရန်နှင့် ရှာဖွေရန်","クイック接続 — 公開して検索"), color = ink, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(tr(language,"Connect two phones","ဖုန်းနှစ်လုံး ချိတ်ဆက်ရန်","2台の端末を接続"),
+                color = fg, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Text(nearby.status.value, color = sub, fontSize = 12.sp)
+            Button(onClick = onShowQr, modifier = Modifier.fillMaxWidth().height(56.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = lilac), shape = RoundedCornerShape(16.dp)) {
+                Text(tr(language,"RECEIVE  •  Show my QR","လက်ခံမည်  •  QR ပြရန်","受信 • QRを表示"),
+                    color = ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = onShowQr, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = lilac)) {
-                    Text(tr(language,"Show my QR","ကျွန်ုပ်၏ QR ပြရန်","QRコードを表示"), color = ink, fontSize = 11.sp)
-                }
-                OutlinedButton(onClick = onScanQr, modifier = Modifier.weight(1f)) {
-                    Text(tr(language,"Scan QR","QR ဖတ်ရန်","QRをスキャン"), color = fg, fontSize = 11.sp)
-                }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = onAdvertise, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = lilac)) {
-                    Text(tr(language,"Make visible","အခြားဖုန်းများမြင်နိုင်ရန်","この端末を公開"), color = ink, fontSize = 11.sp)
-                }
-                OutlinedButton(onClick = onDiscover, modifier = Modifier.weight(1f)) {
-                    Text(tr(language,"Find devices","ဖုန်းများရှာရန်","デバイスを検索"), color = fg, fontSize = 11.sp)
-                }
-            }
-            if (nearby.peers.isEmpty()) {
-                Text(tr(language,"No devices found yet. Open this app on both phones.","ဖုန်းနှစ်လုံးစလုံးတွင် App ကိုဖွင့်ထားပါ။","両方の端末でアプリを開いてください。"), color = sub, fontSize = 11.sp)
-            } else {
-                nearby.peers.forEach { peer ->
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(peer.name, color = fg, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
-                            Text(tr(language,"Nearby device","အနီးအနားကိရိယာ","近くのデバイス"), color = sub, fontSize = 10.sp)
-                        }
-                        Button(onClick = { nearby.connect(peer, Build.MODEL ?: "Momo Mimi Phone") },
-                            colors = ButtonDefaults.buttonColors(containerColor = lilac)) {
-                            Text(tr(language,"Connect","ချိတ်ဆက်ရန်","接続"), color = ink, fontSize = 10.sp)
-                        }
-                    }
-                }
+            Button(onClick = onScanQr, modifier = Modifier.fillMaxWidth().height(56.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = mint), shape = RoundedCornerShape(16.dp)) {
+                Text(tr(language,"SEND  •  Scan QR","ပို့မည်  •  QR ဖတ်ရန်","送信 • QRをスキャン"),
+                    color = ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
             }
             if (nearby.connectedPeer.value != null) {
+                Text(tr(language,"Connected. You can now choose files to send.","ချိတ်ဆက်ပြီးပါပြီ။ ယခု ပို့မည့်ဖိုင်များကို ရွေးနိုင်ပါပြီ။","接続しました。送信するファイルを選択できます。"),
+                    color = mint, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 OutlinedButton(onClick = { nearby.disconnect() }, modifier = Modifier.fillMaxWidth()) {
                     Text(tr(language,"Disconnect","ချိတ်ဆက်မှုဖြုတ်ရန်","切断"), color = fg)
                 }
             }
-            Text(tr(language,"Phone A: tap Make visible. Phone B: tap Find devices. Then connect and verify the same code on both phones.","ဖုန်း A တွင် Make visible၊ ဖုန်း B တွင် Find devices နှိပ်ပါ။ ထို့နောက် Connect နှိပ်ပြီး ကုဒ်တူညီကြောင်း စစ်ဆေးပါ။","端末Aで公開、端末Bで検索を押します。接続後、両方の認証コードを確認してください。"), color = sub, fontSize = 10.sp)
         }
     }
     val qrValue = nearby.qrPayload.value
@@ -734,27 +716,41 @@ private fun NearbyPanel(
         val qrBitmap = remember(qrValue) {
             val matrix = QRCodeWriter().encode(qrValue, BarcodeFormat.QR_CODE, 720, 720)
             Bitmap.createBitmap(720, 720, Bitmap.Config.ARGB_8888).apply {
-                for (x in 0 until 720) for (y in 0 until 720) setPixel(x, y, if (matrix[x, y]) android.graphics.Color.BLACK else android.graphics.Color.WHITE)
+                for (x in 0 until 720) for (y in 0 until 720)
+                    setPixel(x, y, if (matrix[x, y]) android.graphics.Color.BLACK else android.graphics.Color.WHITE)
             }
         }
         AlertDialog(
-            onDismissRequest = { nearby.qrPayload.value = null; nearby.stopDiscovery() },
-            title = { Text(tr(language,"Scan to connect","ချိတ်ဆက်ရန် QR ဖတ်ပါ","スキャンして接続")) },
-            text = { Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                androidx.compose.foundation.Image(qrBitmap.asImageBitmap(), contentDescription = "Momo Mimi pairing QR", modifier = Modifier.fillMaxWidth().aspectRatio(1f))
-                Text(tr(language,"Keep this screen open while the other phone scans.","တစ်ဖက်ဖုန်းက QR ဖတ်နေစဉ် ဒီစာမျက်နှာကို ဖွင့်ထားပါ။","相手の端末がスキャンするまでこの画面を開いたままにしてください。"), fontSize = 12.sp)
-            } },
-            confirmButton = { TextButton(onClick = { nearby.qrPayload.value = null; nearby.stopDiscovery() }) { Text("Close") } }
+            onDismissRequest = { },
+            title = { Text(tr(language,"Ready to receive","လက်ခံရန် အသင့်ဖြစ်ပါပြီ","受信準備完了")) },
+            text = {
+                Column(horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    androidx.compose.foundation.Image(qrBitmap.asImageBitmap(),
+                        contentDescription = "Momo Mimi pairing QR",
+                        modifier = Modifier.fillMaxWidth().aspectRatio(1f))
+                    Text(tr(language,"Keep this QR open. On the other phone tap SEND → Scan QR.",
+                        "ဒီ QR ကို မပိတ်ပါနှင့်။ တစ်ဖက်ဖုန်းတွင် ပို့မည် → QR ဖတ်ရန် ကိုနှိပ်ပါ။",
+                        "このQRを開いたまま、相手の端末で送信 → QRスキャンを押してください。"),
+                        fontSize = 12.sp, color = fg)
+                    Text(nearby.status.value, fontSize = 11.sp, color = sub)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { nearby.closeQr() }) { Text(tr(language,"Close","ပိတ်မည်","閉じる")) }
+            }
         )
     }
     if (request != null) {
         AlertDialog(
             onDismissRequest = { nearby.rejectRequest() },
-            title = { Text(tr(language,"Connection request","ချိတ်ဆက်ရန် တောင်းဆိုမှု","接続リクエスト")) },
+            title = { Text(tr(language,"Confirm connection","ချိတ်ဆက်မှု အတည်ပြုရန်","接続を確認")) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(request.name + tr(language," wants to connect."," က ချိတ်ဆက်လိုပါသည်။"," から接続リクエストがあります。"))
-                    Text(tr(language,"Verify this code on both devices:","ဖုန်းနှစ်လုံးရှိ ကုဒ်တူညီကြောင်း စစ်ဆေးပါ။","両方の端末でこのコードを確認してください:"), fontSize = 12.sp)
+                    Text(tr(language,"Check that this code matches on both phones:",
+                        "ဖုန်းနှစ်လုံးလုံးတွင် ကုဒ်တူညီကြောင်း စစ်ဆေးပါ။",
+                        "両方の端末で同じコードか確認してください:"), fontSize = 12.sp)
                     Text(request.digits, fontSize = 24.sp, fontWeight = FontWeight.Bold)
                 }
             },
