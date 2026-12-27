@@ -25,6 +25,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
+import android.widget.VideoView
+import android.widget.MediaController
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -333,6 +337,7 @@ private fun StatCard(label:String,value:String,surface:Color,fg:Color,sub:Color,
 private fun FilesPage(t:Labels,files:List<ShareFile>,kind:Kind,language:String,fg:Color,sub:Color,surface:Color,dark:Boolean,
     nearby:NearbyManager,fileMessage:String,setKind:(Kind)->Unit,pick:()->Unit,scan:()->Unit,toggle:(ShareFile)->Unit,remove:(ShareFile)->Unit,clear:()->Unit,share:()->Unit,sendNearby:()->Unit) {
     var search by rememberSaveable { mutableStateOf("") }
+    var previewFile by remember { mutableStateOf<ShareFile?>(null) }
     val filtered=files.filter { f -> f.name.contains(search,ignoreCase=true) && when(kind) {
         Kind.ALL -> true
         Kind.IMAGE -> f.mime?.startsWith("image/")==true
@@ -371,7 +376,7 @@ private fun FilesPage(t:Labels,files:List<ShareFile>,kind:Kind,language:String,f
             }
         } else {
             filtered.forEach { file ->
-                Card(colors=CardDefaults.cardColors(containerColor=surface),shape=RoundedCornerShape(18.dp)) {
+                Card(modifier=Modifier.clickable { if (file.mime?.startsWith("image/")==true || file.mime?.startsWith("video/")==true || file.name.substringAfterLast(".","").lowercase() in listOf("jpg","jpeg","png","gif","webp","mp4","mkv","mov","3gp","webm")) previewFile=file }, colors=CardDefaults.cardColors(containerColor=surface),shape=RoundedCornerShape(18.dp)) {
                     Row(Modifier.fillMaxWidth().padding(13.dp),verticalAlignment=Alignment.CenterVertically) {
                         FileThumbnail(file=file, dark=dark, modifier=Modifier.size(58.dp))
                         Column(Modifier.weight(1f).padding(horizontal=11.dp)) {
@@ -390,6 +395,51 @@ private fun FilesPage(t:Labels,files:List<ShareFile>,kind:Kind,language:String,f
             if (nearby.connectedPeer.value != null) {
                 Button(onClick=sendNearby,enabled=files.any { it.selected },modifier=Modifier.fillMaxWidth(),colors=ButtonDefaults.buttonColors(containerColor=mint)) {
                     Text(tr(language,"Send to connected device","ချိတ်ဆက်ထားသောဖုန်းသို့ ပို့ရန်","接続済みデバイスに送信"),color=ink,fontWeight=FontWeight.Bold)
+                }
+            }
+        }
+        previewFile?.let { selected -> FilePreviewDialog(selected) { previewFile=null } }
+    }
+}
+
+@Composable
+private fun FilePreviewDialog(file: ShareFile, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val isVideo = file.mime?.startsWith("video/") == true || file.name.substringAfterLast(".","").lowercase() in listOf("mp4","mkv","mov","3gp","webm","avi")
+    if (isVideo) {
+        val player = remember(file.uri) { VideoView(context) }
+        DisposableEffect(player) { onDispose { runCatching { player.stopPlayback() } } }
+        Dialog(onDismissRequest=onDismiss) {
+            Surface(shape=RoundedCornerShape(20.dp),color=Color.Black) {
+                Column(Modifier.fillMaxWidth().padding(12.dp), horizontalAlignment=Alignment.CenterHorizontally) {
+                    Text(file.name,color=Color.White,fontWeight=FontWeight.SemiBold,maxLines=2)
+                    AndroidView(factory={ player.apply {
+                        val controller=MediaController(context)
+                        controller.setAnchorView(this)
+                        setMediaController(controller)
+                        setVideoURI(file.uri)
+                        setOnPreparedListener { it.isLooping=false; start() }
+                    } }, modifier=Modifier.fillMaxWidth().heightIn(min=220.dp,max=440.dp))
+                    TextButton(onClick=onDismiss) { Text("Close",color=Color.White) }
+                }
+            }
+        }
+    } else {
+        var bitmap by remember(file.uri) { mutableStateOf<Bitmap?>(null) }
+        LaunchedEffect(file.uri) {
+            bitmap=withContext(Dispatchers.IO) { runCatching {
+                if (Build.VERSION.SDK_INT >= 29) context.contentResolver.loadThumbnail(file.uri,Size(1800,1800),null)
+                else context.contentResolver.openInputStream(file.uri)?.use { android.graphics.BitmapFactory.decodeStream(it) }
+            }.getOrNull() }
+        }
+        Dialog(onDismissRequest=onDismiss) {
+            Surface(shape=RoundedCornerShape(20.dp),color=Color.Black) {
+                Column(Modifier.fillMaxWidth().padding(10.dp),horizontalAlignment=Alignment.CenterHorizontally) {
+                    Text(file.name,color=Color.White,fontWeight=FontWeight.SemiBold,maxLines=2)
+                    if(bitmap!=null) androidx.compose.foundation.Image(bitmap!!.asImageBitmap(),contentDescription=file.name,
+                        modifier=Modifier.fillMaxWidth().heightIn(max=620.dp),contentScale=androidx.compose.ui.layout.ContentScale.Fit)
+                    else Text("Unable to open this image",color=Color.White,modifier=Modifier.padding(30.dp))
+                    TextButton(onClick=onDismiss) { Text("Close",color=Color.White) }
                 }
             }
         }
