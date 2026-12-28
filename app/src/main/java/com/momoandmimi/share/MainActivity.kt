@@ -314,6 +314,42 @@ private fun MomoShare(nearby: NearbyManager, onTransferAdBreak:()->Unit, onShare
                     }
                     Spacer(Modifier.height(22.dp))
                 }
+                if (page == Page.FILES) {
+                    Surface(color=surface, shadowElevation=8.dp) {
+                        Row(
+                            Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal=16.dp, vertical=10.dp),
+                            verticalAlignment=Alignment.CenterVertically,
+                            horizontalArrangement=Arrangement.spacedBy(12.dp)
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    files.count { it.selected }.toString() + " " +
+                                        tr(language,"selected","ရွေးထားသည်","選択済み"),
+                                    color=foreground, fontWeight=FontWeight.SemiBold, fontSize=13.sp
+                                )
+                                Text(
+                                    if (nearby.connectedPeer.value != null)
+                                        tr(language,"Phone connected","ဖုန်းချိတ်ဆက်ပြီး","接続済み")
+                                    else tr(language,"Connect a phone first","ဖုန်းအရင်ချိတ်ဆက်ပါ","先に端末を接続"),
+                                    color=secondary, fontSize=10.sp
+                                )
+                            }
+                            Button(
+                                onClick = { onShare(files.filter { it.selected }) },
+                                enabled = files.any { it.selected } && nearby.connectedPeer.value != null && !nearby.isSending.value,
+                                modifier = Modifier.widthIn(min=116.dp).height(48.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor=lilac),
+                                shape = RoundedCornerShape(14.dp)
+                            ) {
+                                Text(
+                                    if (nearby.isSending.value) tr(language,"Sending…","ပို့နေသည်…","送信中…")
+                                    else tr(language,"SEND","ပို့မည်","送信"),
+                                    color=ink, fontWeight=FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+                }
                 if (page != Page.SETTINGS) AdMobBanner()
                 NavigationBar(containerColor=surface) {
                     listOf(Page.HOME to t.home,Page.FILES to t.files,Page.TRANSFERS to t.transfers,Page.SETTINGS to t.settings).forEach { (destination,title) ->
@@ -450,10 +486,7 @@ private fun FilesPage(t:Labels,files:List<ShareFile>,kind:Kind,language:String,f
                     }
                 }
             }
-            Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-                OutlinedButton(onClick=clear,modifier=Modifier.weight(1f)) { Text(t.clear,color=fg) }
-                Button(onClick=sendNearby,enabled=files.any { it.selected } && nearby.connectedPeer.value != null && !nearby.isSending.value,modifier=Modifier.weight(1f),colors=ButtonDefaults.buttonColors(containerColor=lilac)) { Text(tr(language,"Send","ပို့မည်","送信"),color=ink,fontWeight=FontWeight.Bold) }
-            }
+            OutlinedButton(onClick=clear,modifier=Modifier.fillMaxWidth()) { Text(t.clear,color=fg) }
         }
         previewFile?.let { selected -> FilePreviewDialog(selected) { previewFile=null } }
     }
