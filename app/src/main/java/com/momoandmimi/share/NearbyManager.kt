@@ -28,6 +28,7 @@ class NearbyManager(private val context: Context) {
     val peers = mutableStateListOf<NearbyPeer>()
     val qrPayload = mutableStateOf<String?>(null)
     private var pendingQrToken: String? = null
+    private var discoveryAttempt = 0
     private var localQrToken: String? = null
     val receivedFiles = mutableStateListOf<ReceivedShareFile>()
     val transferHistory = mutableStateListOf<TransferHistoryItem>()
@@ -161,6 +162,7 @@ class NearbyManager(private val context: Context) {
         override fun onEndpointFound(endpointId: String, info: DiscoveredEndpointInfo) {
             if (info.serviceId == SERVICE_ID && peers.none { it.id == endpointId }) {
                 peers.add(NearbyPeer(endpointId, info.endpointName))
+                status.value = "Found ${info.endpointName}. Tap the device to connect."
                 val target = pendingQrToken
                 if (target != null && info.endpointName == "MOMOQR:$target") {
                     pendingQrToken = null
@@ -199,16 +201,26 @@ class NearbyManager(private val context: Context) {
     fun startDiscovery() {
         readinessIssue()?.let { status.value = it; return }
         peers.clear()
-        status.value = "Searching for nearby devices…"
+        val attempt = ++discoveryAttempt
+        status.value = "Searching for nearby phones…"
         val options = DiscoveryOptions.Builder().setStrategy(Strategy.P2P_CLUSTER).build()
         client.startDiscovery(SERVICE_ID, discoveryCallback, options)
-            .addOnSuccessListener { status.value = "Searching for nearby devices" }
+            .addOnSuccessListener {
+                status.value = "Searching… Keep both phones nearby with this screen open."
+                main.postDelayed({
+                    if (attempt == discoveryAttempt && connectedPeer.value == null && peers.isEmpty()) {
+                        client.stopDiscovery()
+                        status.value = "No nearby phone found. Check both phones have Bluetooth and Wi-Fi on, permissions allowed, and tap Find again."
+                    }
+                }, 20000)
+            }
             .addOnFailureListener { status.value = "Search could not start: ${it.localizedMessage ?: "unknown error"}" }
     }
 
     fun startNearby(deviceName: String) {
         readinessIssue()?.let { status.value = it; return }
         peers.clear()
+        val attempt = ++discoveryAttempt
         status.value = "Starting nearby mode…"
         val strategy = Strategy.P2P_CLUSTER
         val advertising = AdvertisingOptions.Builder().setStrategy(strategy).build()
@@ -219,7 +231,15 @@ class NearbyManager(private val context: Context) {
             .addOnSuccessListener {
                 status.value = "Visible to nearby devices. Searching…"
                 client.startDiscovery(SERVICE_ID, discoveryCallback, discovery)
-                    .addOnSuccessListener { status.value = "Ready — visible and searching for nearby phones" }
+                    .addOnSuccessListener {
+                        status.value = "Searching… Keep both phones nearby with this screen open."
+                        main.postDelayed({
+                            if (attempt == discoveryAttempt && connectedPeer.value == null && peers.isEmpty()) {
+                                client.stopDiscovery()
+                                status.value = "No nearby phone found. Check Bluetooth, Wi-Fi and Nearby permissions on both phones, then tap Find again."
+                            }
+                        }, 20000)
+                    }
                     .addOnFailureListener { status.value = "Visible, but search failed: ${it.localizedMessage ?: "unknown error"}" }
             }
             .addOnFailureListener { status.value = "Could not become visible: ${it.localizedMessage ?: "unknown error"}" }
@@ -259,16 +279,26 @@ class NearbyManager(private val context: Context) {
         }
         pendingQrToken = token
         peers.clear()
+        val attempt = ++discoveryAttempt
         status.value = "Scanning for the phone that created this QR…"
         val options = DiscoveryOptions.Builder().setStrategy(Strategy.P2P_CLUSTER).build()
         client.stopDiscovery()
         client.startDiscovery(SERVICE_ID, discoveryCallback, options)
-            .addOnSuccessListener { status.value = "QR accepted. Finding its phone…" }
+            .addOnSuccessListener {
+                status.value = "QR accepted. Finding its phone…"
+                main.postDelayed({
+                    if (attempt == discoveryAttempt && connectedPeer.value == null && peers.isEmpty()) {
+                        pendingQrToken = null
+                        client.stopDiscovery()
+                        status.value = "QR phone not found. Keep its QR screen open and make sure both phones have Bluetooth and Wi-Fi on."
+                    }
+                }, 20000)
+            }
             .addOnFailureListener { pendingQrToken = null; status.value = "Could not find QR device: ${it.localizedMessage ?: "unknown error"}" }
     }
 
     fun connect(peer: NearbyPeer, deviceName: String) {
-        status.value = "Requesting connection to ${peer.name}…"
+        status.value = "Requesting connection to ${peer.name}… Confirm the request on the other phone."
         client.requestConnection(deviceName, peer.id, lifecycleCallback)
             .addOnFailureListener { status.value = "Connection request failed: ${it.localizedMessage ?: "unknown error"}" }
     }
