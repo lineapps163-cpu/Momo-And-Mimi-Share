@@ -633,6 +633,14 @@ private fun SettingsPage(t:Labels,language:String,dark:Boolean,fg:Color,sub:Colo
                     }
                     Text("↗",color=sub,fontSize=18.sp)
                 }
+                HorizontalDivider(color=if(dark) raised else Color(0xFFEAE7FA))
+                Row(Modifier.fillMaxWidth().clickable { openWebPage("https://momoandmimi.rf.gd/blog/") },verticalAlignment=Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(tr(language,"Blog","ဘလော့ဂ်","ブログ"),color=fg,fontWeight=FontWeight.SemiBold)
+                        Text("momoandmimi.rf.gd/blog/",color=sub,fontSize=11.sp)
+                    }
+                    Text("↗",color=sub,fontSize=18.sp)
+                }
             }
         }
         Card(colors=CardDefaults.cardColors(containerColor=surface),shape=RoundedCornerShape(22.dp)) {
