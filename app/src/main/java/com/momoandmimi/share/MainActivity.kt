@@ -298,13 +298,13 @@ private fun MomoShare(nearby: NearbyManager, onTransferAdBreak:()->Unit, onShare
                         Page.HOME -> HomePage(t,files,nearby.receivedFiles.size,language,foreground,secondary,surface,dark,nearby,
                             { runNearbyAction("advertise") }, { runNearbyAction("discover") }, { runNearbyAction("quick") },
                             { runNearbyAction("qr") }, { runNearbyAction("scan") },
-                            { picker.launch(arrayOf("*/*")) }, { onShare(files.filter { it.selected }) }, { pageName=Page.FILES.name })
+                            { picker.launch(arrayOf("*/*")) }, { pageName=Page.FILES.name }, { pageName=Page.FILES.name })
                         Page.FILES -> FilesPage(t,files,kind,language,foreground,secondary,surface,dark,nearby,fileMessage,
                             { kindName=it.name }, { picker.launch(arrayOf("*/*")) }, requestPhoneScan,
                             { file -> val index=files.indexOfFirst { it.uri==file.uri }; if(index>=0) files[index]=files[index].copy(selected=!files[index].selected) },
                             { files.remove(it) },
                             { files.indices.forEach { index -> files[index]=files[index].copy(selected=false) } },
-                            { onShare(files.filter { it.selected }) },
+                            { files.filter { it.selected }.forEach { file -> nearby.sendFile(file.uri, file.name) } },
                             { files.filter { it.selected }.forEach { file -> nearby.sendFile(file.uri, file.name) } })
                         Page.TRANSFERS -> TransfersPage(t,language,foreground,secondary,surface,nearby,saveReceived,
                             { runNearbyAction("advertise") }, { runNearbyAction("discover") }, { runNearbyAction("quick") },
@@ -452,12 +452,7 @@ private fun FilesPage(t:Labels,files:List<ShareFile>,kind:Kind,language:String,f
             }
             Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
                 OutlinedButton(onClick=clear,modifier=Modifier.weight(1f)) { Text(t.clear,color=fg) }
-                Button(onClick=share,enabled=files.any { it.selected },modifier=Modifier.weight(1f),colors=ButtonDefaults.buttonColors(containerColor=lilac)) { Text(t.share,color=ink) }
-            }
-            if (nearby.connectedPeer.value != null) {
-                Button(onClick=sendNearby,enabled=files.any { it.selected },modifier=Modifier.fillMaxWidth(),colors=ButtonDefaults.buttonColors(containerColor=mint)) {
-                    Text(tr(language,"Send to connected device","ချိတ်ဆက်ထားသောဖုန်းသို့ ပို့ရန်","接続済みデバイスに送信"),color=ink,fontWeight=FontWeight.Bold)
-                }
+                Button(onClick=sendNearby,enabled=files.any { it.selected } && nearby.connectedPeer.value != null && !nearby.isSending.value,modifier=Modifier.weight(1f),colors=ButtonDefaults.buttonColors(containerColor=lilac)) { Text(tr(language,"Send","ပို့မည်","送信"),color=ink,fontWeight=FontWeight.Bold) }
             }
         }
         previewFile?.let { selected -> FilePreviewDialog(selected) { previewFile=null } }
