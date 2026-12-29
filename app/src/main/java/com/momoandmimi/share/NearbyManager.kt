@@ -38,6 +38,16 @@ class NearbyManager(private val context: Context) {
         private set
     var transferLabel = mutableStateOf("")
         private set
+    var transferredBytes = mutableStateOf(0L)
+        private set
+    var totalTransferBytes = mutableStateOf(0L)
+        private set
+    var transferSpeedBytesPerSecond = mutableStateOf(0L)
+        private set
+    var transferEtaSeconds = mutableStateOf<Long?>(null)
+        private set
+    private var speedWindowStartedAt = 0L
+    private var speedWindowBytes = 0L
     var pendingRequest = mutableStateOf<PendingPeerRequest?>(null)
         private set
     var connectedPeer = mutableStateOf<String?>(null)
@@ -72,6 +82,12 @@ class NearbyManager(private val context: Context) {
                     pendingIncoming[payload.id] = name to source
                     transferLabel.value = name
                     transferProgress.value = 0
+                    transferredBytes.value = 0L
+                    totalTransferBytes.value = 0L
+                    transferSpeedBytesPerSecond.value = 0L
+                    transferEtaSeconds.value = null
+                    speedWindowStartedAt = System.currentTimeMillis()
+                    speedWindowBytes = 0L
                     status.value = "Receiving $name…"
                 }
                 else -> Unit
@@ -97,6 +113,7 @@ class NearbyManager(private val context: Context) {
             val incoming = pendingIncoming[update.payloadId]
             if (incoming != null) {
                 val total = update.totalBytes
+                updateTransferMetrics(update.bytesTransferred, total)
                 transferProgress.value = if (total > 0) ((update.bytesTransferred * 100L) / total).toInt().coerceIn(0, 100) else 0
                 when (update.status) {
                     PayloadTransferUpdate.Status.IN_PROGRESS -> status.value = "Receiving ${incoming.first}… ${transferProgress.value}%"
@@ -113,6 +130,7 @@ class NearbyManager(private val context: Context) {
             }
             if (update.payloadId != activeFilePayloadId) return
             val total = update.totalBytes
+            updateTransferMetrics(update.bytesTransferred, total)
             transferProgress.value = if (total > 0) ((update.bytesTransferred * 100L) / total).toInt().coerceIn(0, 100) else 0
             when (update.status) {
                 PayloadTransferUpdate.Status.IN_PROGRESS -> status.value = "Transferring… ${transferProgress.value}%"
@@ -344,6 +362,12 @@ class NearbyManager(private val context: Context) {
         isSending.value = true
         transferLabel.value = item.name
         transferProgress.value = 0
+        transferredBytes.value = 0L
+        totalTransferBytes.value = 0L
+        transferSpeedBytesPerSecond.value = 0L
+        transferEtaSeconds.value = null
+        speedWindowStartedAt = System.currentTimeMillis()
+        speedWindowBytes = 0L
         io.execute {
             val cached = File(context.cacheDir, "outgoing_${System.currentTimeMillis()}_${safeName(item.name)}")
             runCatching {
@@ -370,6 +394,21 @@ class NearbyManager(private val context: Context) {
                 }
             }
         }
+    }
+
+    private fun updateTransferMetrics(bytes: Long, total: Long) {
+        transferredBytes.value = bytes.coerceAtLeast(0L)
+        totalTransferBytes.value = total.coerceAtLeast(0L)
+        val now = System.currentTimeMillis()
+        val elapsed = now - speedWindowStartedAt
+        if (elapsed >= 700L) {
+            val delta = (bytes - speedWindowBytes).coerceAtLeast(0L)
+            transferSpeedBytesPerSecond.value = delta * 1000L / elapsed
+            speedWindowStartedAt = now
+            speedWindowBytes = bytes
+        }
+        val speed = transferSpeedBytesPerSecond.value
+        transferEtaSeconds.value = if (total > bytes && speed > 0L) (total - bytes) / speed else null
     }
 
     private fun saveIncomingFile(name: String, source: Uri) {
