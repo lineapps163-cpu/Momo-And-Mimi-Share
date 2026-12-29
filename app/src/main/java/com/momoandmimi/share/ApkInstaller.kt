@@ -11,32 +11,52 @@ import android.content.pm.PackageManager
 import android.widget.Toast
 import java.io.File
 
-/** Uses Android's normal PackageInstaller confirmation and signature validation. */
-fun installReceivedApk(context: Context, file: File) {
-    if (!file.isFile || !file.name.endsWith(".apk", true)) return
+/** Installs a complete base+split APK set through Android's user-confirmed installer. */
+fun installReceivedApk(context: Context, selectedFile: File) {
+    if (!selectedFile.isFile || !selectedFile.name.endsWith(".apk", true)) return
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !context.packageManager.canRequestPackageInstalls()) {
-        val settings = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-            Uri.parse("package:" + context.packageName)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        context.startActivity(settings)
+        context.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+            Uri.parse("package:" + context.packageName)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         Toast.makeText(context, "Allow installs from this app, then tap Install again.", Toast.LENGTH_LONG).show()
         return
     }
     try {
         @Suppress("DEPRECATION")
-        val info = context.packageManager.getPackageArchiveInfo(file.absolutePath, 0)
-        require(info != null) { "Android could not read this APK." }
-        require(info.applicationInfo?.splitName == null) {
-            "This is a split APK. The base APK and every split part are required for installation."
+        fun archive(file: File) = context.packageManager.getPackageArchiveInfo(file.absolutePath, 0)
+        val selected = archive(selectedFile) ?: error("Android could not read this APK.")
+        val packageName = selected.packageName
+        val versionCode = if (Build.VERSION.SDK_INT >= 28) selected.longVersionCode else {
+            @Suppress("DEPRECATION") selected.versionCode.toLong()
         }
+        val candidates = (selectedFile.parentFile?.listFiles().orEmpty().filter {
+            it.isFile && it.name.endsWith(".apk", true)
+        }).mapNotNull { file ->
+            runCatching { file to (archive(file) ?: return@mapNotNull null) }.getOrNull()
+        }.filter { (_, info) ->
+            val code = if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else {
+                @Suppress("DEPRECATION") info.versionCode.toLong()
+            }
+            info.packageName == packageName && code == versionCode
+        }
+        val base = candidates.firstOrNull { it.second.applicationInfo?.splitName == null }
+            ?: error("The base APK is missing. Receive the complete app package first.")
+        val splits = candidates.filter { it.second.applicationInfo?.splitName != null }
+            .distinctBy { it.second.applicationInfo?.splitName }
         val installer = context.packageManager.packageInstaller
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
-        params.setAppPackageName(info.packageName)
+        params.setAppPackageName(packageName)
+        params.setSize((listOf(base) + splits).sumOf { it.first.length() })
         val sessionId = installer.createSession(params)
         installer.openSession(sessionId).use { session ->
-            file.inputStream().buffered(256 * 1024).use { input ->
-                session.openWrite("base.apk", 0, file.length()).use { output ->
-                    input.copyTo(output, 256 * 1024)
-                    session.fsync(output)
+            val parts = listOf("base.apk" to base.first) + splits.map { pair ->
+                (pair.second.applicationInfo?.splitName ?: error("Invalid split APK")) + ".apk" to pair.first
+            }
+            parts.forEach { (partName, file) ->
+                file.inputStream().buffered(256 * 1024).use { input ->
+                    session.openWrite(partName, 0, file.length()).use { output ->
+                        input.copyTo(output, 256 * 1024)
+                        session.fsync(output)
+                    }
                 }
             }
             val callback = Intent(context, InstallResultReceiver::class.java)
