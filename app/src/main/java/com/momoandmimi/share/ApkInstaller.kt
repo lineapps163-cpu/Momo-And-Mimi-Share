@@ -38,10 +38,10 @@ fun installReceivedApk(context: Context, selectedFile: File) {
             }
             info.packageName == packageName && code == versionCode
         }
-        val base = candidates.firstOrNull { it.second.applicationInfo?.splitName == null }
+        val base = candidates.firstOrNull { it.second.splitNames.isNullOrEmpty() }
             ?: error("The base APK is missing. Receive the complete app package first.")
-        val splits = candidates.filter { it.second.applicationInfo?.splitName != null }
-            .distinctBy { it.second.applicationInfo?.splitName }
+        val splits = candidates.filter { !it.second.splitNames.isNullOrEmpty() }
+            .distinctBy { it.second.splitNames?.firstOrNull() }
         val installer = context.packageManager.packageInstaller
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
         params.setAppPackageName(packageName)
@@ -49,7 +49,7 @@ fun installReceivedApk(context: Context, selectedFile: File) {
         val sessionId = installer.createSession(params)
         installer.openSession(sessionId).use { session ->
             val parts = listOf("base.apk" to base.first) + splits.map { pair ->
-                (pair.second.applicationInfo?.splitName ?: error("Invalid split APK")) + ".apk" to pair.first
+                (pair.second.splitNames?.firstOrNull() ?: error("Invalid split APK")) + ".apk" to pair.first
             }
             parts.forEach { (partName, file) ->
                 file.inputStream().buffered(256 * 1024).use { input ->
