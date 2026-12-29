@@ -162,6 +162,7 @@ private fun labels(language:String): Labels = when(language) {
 @Composable
 private fun MomoShare(nearby: NearbyManager, onTransferAdBreak:()->Unit, onShare:(List<ShareFile>)->Unit) {
     val files = remember { mutableStateListOf<ShareFile>() }
+    val installedApps = remember { mutableStateListOf<InstalledApp>() }
     LaunchedEffect(nearby.completedTransferCount.value) {
         val completed = nearby.completedTransferCount.value
         if (completed > 0 && completed % 3 == 0) onTransferAdBreak()
@@ -304,9 +305,10 @@ private fun MomoShare(nearby: NearbyManager, onTransferAdBreak:()->Unit, onShare
                             { runNearbyAction("advertise") }, { runNearbyAction("discover") }, { runNearbyAction("quick") },
                             { runNearbyAction("qr") }, { runNearbyAction("scan") },
                             { picker.launch(arrayOf("*/*")) }, { pageName=Page.FILES.name }, { pageName=Page.FILES.name })
-                        Page.FILES -> FilesPage(t,files,kind,language,foreground,secondary,surface,dark,nearby,fileMessage,
-                            { selectedKind -> kindName=selectedKind.name; if (selectedKind==Kind.APPS) { scope.launch { fileMessage="Loading installed apps…"; val appFiles=withContext(Dispatchers.IO) { exportInstalledAppApks(context) }; files.removeAll { it.name.endsWith(".apk",true) }; files.addAll(appFiles); fileMessage="Found ${appFiles.size} installed apps" } } }, { picker.launch(arrayOf("*/*")) }, requestPhoneScan,
+                        Page.FILES -> FilesPage(t,files,installedApps,kind,language,foreground,secondary,surface,dark,nearby,fileMessage,
+                            { selectedKind -> kindName=selectedKind.name; if (selectedKind==Kind.APPS) { scope.launch { fileMessage="Loading installed apps…"; val appList=withContext(Dispatchers.IO) { loadInstalledApps(context) }; installedApps.clear(); installedApps.addAll(appList); files.removeAll { it.appPackage != null }; files.addAll(appList.flatMap { it.parts }); fileMessage="Found ${appList.size} installed apps" } } }, { picker.launch(arrayOf("*/*")) }, requestPhoneScan,
                             { file -> val index=files.indexOfFirst { it.uri==file.uri }; if(index>=0) files[index]=files[index].copy(selected=!files[index].selected) },
+                            { app -> val selectedNow=app.parts.all { part -> files.firstOrNull { it.uri==part.uri }?.selected == true }; app.parts.forEach { part -> val index=files.indexOfFirst { it.uri==part.uri }; if(index>=0) files[index]=files[index].copy(selected=!selectedNow) } },
                             { files.remove(it) },
                             { files.indices.forEach { index -> files[index]=files[index].copy(selected=false) } },
                             { files.filter { it.selected }.forEach { file -> nearby.sendFile(file.uri, file.name) } },
@@ -437,8 +439,8 @@ private fun StatCard(label:String,value:String,surface:Color,fg:Color,sub:Color,
 }
 
 @Composable
-private fun FilesPage(t:Labels,files:List<ShareFile>,kind:Kind,language:String,fg:Color,sub:Color,surface:Color,dark:Boolean,
-    nearby:NearbyManager,fileMessage:String,setKind:(Kind)->Unit,pick:()->Unit,scan:()->Unit,toggle:(ShareFile)->Unit,remove:(ShareFile)->Unit,clear:()->Unit,share:()->Unit,sendNearby:()->Unit) {
+private fun FilesPage(t:Labels,files:List<ShareFile>,apps:List<InstalledApp>,kind:Kind,language:String,fg:Color,sub:Color,surface:Color,dark:Boolean,
+    nearby:NearbyManager,fileMessage:String,setKind:(Kind)->Unit,pick:()->Unit,scan:()->Unit,toggle:(ShareFile)->Unit,toggleApp:(InstalledApp)->Unit,remove:(ShareFile)->Unit,clear:()->Unit,share:()->Unit,sendNearby:()->Unit) {
     var search by rememberSaveable { mutableStateOf("") }
     var previewFile by remember { mutableStateOf<ShareFile?>(null) }
     val filtered=files.filter { f -> f.name.contains(search,ignoreCase=true) && when(kind) {
@@ -472,7 +474,34 @@ private fun FilesPage(t:Labels,files:List<ShareFile>,kind:Kind,language:String,f
             }
         }
         if(fileMessage.isNotBlank()) Text(fileMessage,color=sub,fontSize=11.sp)
-        if(filtered.isEmpty()) {
+        if (kind == Kind.APPS) {
+            if (apps.isEmpty()) {
+                Card(colors=CardDefaults.cardColors(containerColor=surface),shape=RoundedCornerShape(22.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(24.dp),horizontalAlignment=Alignment.CenterHorizontally) {
+                        Text("No installed apps found",color=fg,fontWeight=FontWeight.Bold)
+                        Text(fileMessage.ifBlank { "Tap Apps again to scan this phone." },color=sub,fontSize=11.sp)
+                    }
+                }
+            } else {
+                apps.filter { it.name.contains(search, ignoreCase=true) }.forEach { app ->
+                    val chosen = app.parts.all { part -> files.firstOrNull { it.uri == part.uri }?.selected == true }
+                    Card(colors=CardDefaults.cardColors(containerColor=surface),shape=RoundedCornerShape(18.dp),
+                        modifier=Modifier.fillMaxWidth().clickable { toggleApp(app) }) {
+                        Row(Modifier.fillMaxWidth().padding(12.dp),verticalAlignment=Alignment.CenterVertically) {
+                            if (app.icon != null) androidx.compose.foundation.Image(
+                                app.icon.asImageBitmap(), contentDescription=app.name,
+                                modifier=Modifier.size(52.dp), contentScale=androidx.compose.ui.layout.ContentScale.Fit
+                            ) else Box(Modifier.size(52.dp),contentAlignment=Alignment.Center) { Text("▣",color=lilac,fontSize=28.sp) }
+                            Column(Modifier.weight(1f).padding(horizontal=12.dp)) {
+                                Text(app.name,color=fg,fontWeight=FontWeight.SemiBold,fontSize=13.sp,maxLines=2)
+                                Text(app.parts.size.toString()+" APK part(s) • "+sizeText(app.parts.mapNotNull { it.bytes }.sum()),color=sub,fontSize=10.sp)
+                            }
+                            Checkbox(checked=chosen,onCheckedChange={ toggleApp(app) })
+                        }
+                    }
+                }
+            }
+        } else if(filtered.isEmpty()) {
             Card(colors=CardDefaults.cardColors(containerColor=surface),shape=RoundedCornerShape(22.dp)) {
                 Column(Modifier.fillMaxWidth().padding(28.dp),horizontalAlignment=Alignment.CenterHorizontally) {
                     Text("▤",color=lilac,fontSize=38.sp); Text(t.empty,color=fg,fontWeight=FontWeight.Bold); Text(t.description,color=sub,fontSize=12.sp)
