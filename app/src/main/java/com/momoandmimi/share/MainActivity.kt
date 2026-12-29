@@ -559,7 +559,11 @@ private fun TransfersPage(
                         Text(if(nearby.isSending.value) tr(language,"SENDING","ပို့နေသည်","送信中") else tr(language,"LATEST","နောက်ဆုံး","最新"),color=mint,fontSize=9.sp,fontWeight=FontWeight.Bold)
                     }
                     LinearProgressIndicator(progress={nearby.transferProgress.value/100f},modifier=Modifier.fillMaxWidth(),color=mint,trackColor=if(fg==paper) raised else Color(0xFFE6E2F2))
-                    Text(nearby.transferProgress.value.toString()+"%",color=sub,fontSize=11.sp)
+                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
+                        Text(nearby.transferProgress.value.toString()+"%  •  "+sizeText(nearby.transferredBytes.value)+" / "+sizeText(nearby.totalTransferBytes.value),color=sub,fontSize=10.sp)
+                        Text(formatSpeed(nearby.transferSpeedBytesPerSecond.value),color=mint,fontSize=10.sp,fontWeight=FontWeight.Bold)
+                    }
+                    Text(if(nearby.transferEtaSeconds.value!=null) tr(language,"About ","ခန့်မှန်းကျန်ချိန် ","残り約")+formatDuration(nearby.transferEtaSeconds.value!!) else tr(language,"Calculating remaining time…","ကျန်ချိန်တွက်ချက်နေသည်…","残り時間を計算中…"),color=sub,fontSize=10.sp)
                 }
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
                     Text(tr(language,"Waiting in queue","တန်းစီစောင့်ဆိုင်းနေသောဖိုင်","待機中のファイル"),color=sub,fontSize=11.sp)
@@ -601,6 +605,11 @@ private fun TransfersPage(
                         }
                         TextButton(onClick={ nearby.removeReceived(received) }) {
                             Text(tr(language,"Remove","ဖယ်ရှား","削除"),color=sub,fontSize=10.sp)
+                        }
+                        if (received.name.endsWith(".apk", true)) {
+                            Button(onClick={installReceivedApk(context, received.file)},colors=ButtonDefaults.buttonColors(containerColor=mint)) {
+                                Text(tr(language,"Install","တပ်ဆင်ရန်","インストール"),color=ink)
+                            }
                         }
                         Button(onClick={onSave(received)},colors=ButtonDefaults.buttonColors(containerColor=lilac)) {
                             Text(tr(language,"Save","သိမ်းရန်","保存"),color=ink)
@@ -827,6 +836,12 @@ private fun fileGlyph(mime:String?)=when {
     mime?.startsWith("audio/")==true -> "♫"
     mime=="application/pdf" -> "PDF"
     else -> "▤"
+}
+private fun formatSpeed(bytesPerSecond:Long):String = if(bytesPerSecond<=0L) "—" else sizeText(bytesPerSecond)+"/s"
+private fun formatDuration(seconds:Long):String = when {
+    seconds < 60 -> "${seconds}s"
+    seconds < 3600 -> "${seconds/60}m ${seconds%60}s"
+    else -> "${seconds/3600}h ${(seconds%3600)/60}m"
 }
 private fun sizeText(bytes:Long?):String {
     if(bytes==null || bytes<0) return "Size unavailable"
