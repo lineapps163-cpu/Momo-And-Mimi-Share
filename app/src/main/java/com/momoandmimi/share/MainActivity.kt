@@ -39,6 +39,10 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
+import android.content.pm.ApplicationInfo
+import java.io.File
+import java.io.FileOutputStream
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -61,7 +65,7 @@ import com.google.android.gms.ads.FullScreenContentCallback
 
 private data class ShareFile(val uri: Uri, val name: String, val bytes: Long?, val mime: String?, val selected: Boolean = false)
 private enum class Page { HOME, FILES, TRANSFERS, SETTINGS }
-private enum class Kind { ALL, IMAGE, VIDEO, DOC, OTHER }
+private enum class Kind { ALL, IMAGE, VIDEO, DOC, OTHER, APPS }
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -127,7 +131,7 @@ private data class Labels(
     val tagline:String,val description:String,val choose:String,val share:String,val selected:String,
     val clear:String,val nearby:String,val nearbyInfo:String,val emptyTransfer:String,val transferInfo:String,
     val language:String,val theme:String,val dark:String,val light:String,val all:String,val images:String,
-    val videos:String,val docs:String,val other:String,val empty:String,val ready:String
+    val videos:String,val docs:String,val other:String,val apps:String,val empty:String,val ready:String
 )
 
 private fun tr(language:String, en:String, my:String, ja:String):String = when(language) { "မြန်မာ" -> my; "日本語" -> ja; else -> en }
@@ -138,13 +142,13 @@ private fun labels(language:String): Labels = when(language) {
         "ဖိုင်ရွေးရန်","မျှဝေရန်","ရွေးထားသောဖိုင်","အားလုံးဖယ်ရှားရန်","အနီးအနားကိရိယာများ",
         "အနီးအနားဖုန်းများကို ရှာဖွေချိတ်ဆက်ပြီး ဖိုင်ပို့လက်ခံနိုင်ပါသည်။",
         "လွှဲပြောင်းမှု မရှိသေးပါ","ဖုန်းနှစ်လုံးချိတ်ဆက်ပြီး ဖိုင်လက်ခံရရှိလာပါက ဤနေရာတွင် ပေါ်လာပါမည်။",
-        "ဘာသာစကား","အသွင်အပြင်","အမှောင်","အလင်း","အားလုံး","ဓာတ်ပုံ","ဗီဒီယို","စာရွက်စာတမ်း","အခြား","ဖိုင်မရွေးရသေးပါ","အသင့်ဖြစ်ပြီ")
+        "ဘာသာစကား","အသွင်အပြင်","အမှောင်","အလင်း","အားလုံး","ဓာတ်ပုံ","ဗီဒီယို","စာရွက်စာတမ်း","အခြား","Apps","ဖိုင်မရွေးရသေးပါ","အသင့်ဖြစ်ပြီ")
     "日本語" -> Labels("ホーム","ファイル","転送","設定","こんにちは！",
         "MOMO & MIMI SHARE • SIMPLE • SECURE","共有したい写真、動画、ファイルを選択してください。",
         "ファイルを選択","共有","選択済み","選択をクリア","近くのデバイス",
         "近くの端末を検索して接続し、ファイルを送受信できます。","転送履歴はありません",
         "受信したファイルは転送画面から保存できます。QR接続と履歴は開発中です。","言語","外観","ダーク","ライト",
-        "すべて","画像","動画","書類","その他","ファイルが選択されていません","準備完了")
+        "すべて","画像","動画","書類","その他","アプリ","ファイルが選択されていません","準備完了")
     else -> Labels("Home","Files","Transfers","Settings","Hello there!",
         "MOMO & MIMI SHARE • SIMPLE • SECURE","Choose photos, videos and documents you want to share.",
         "Choose files","Share files","Selected files","Clear selection","Nearby devices",
@@ -441,13 +445,14 @@ private fun FilesPage(t:Labels,files:List<ShareFile>,kind:Kind,language:String,f
         Kind.IMAGE -> f.mime?.startsWith("image/")==true
         Kind.VIDEO -> f.mime?.startsWith("video/")==true
         Kind.DOC -> f.mime=="application/pdf" || f.name.substringAfterLast('.', "").lowercase() in listOf("pdf","txt","doc","docx","xls","xlsx","ppt","pptx")
-        Kind.OTHER -> f.mime?.startsWith("image/")!=true && f.mime?.startsWith("video/")!=true && f.mime!="application/pdf"
+        Kind.OTHER -> f.mime?.startsWith("image/")!=true && f.mime?.startsWith("video/")!=true && f.mime!="application/pdf" && !f.name.endsWith(".apk", true)
+        Kind.APPS -> f.name.endsWith(".apk", true)
     } }
     Column(Modifier.padding(horizontal=18.dp),verticalArrangement=Arrangement.spacedBy(13.dp)) {
         Text(t.files,color=fg,fontSize=25.sp,fontWeight=FontWeight.ExtraBold)
         Text(files.count { it.selected }.toString()+" selected • "+files.size+" files • "+sizeText(files.mapNotNull { it.bytes }.sum()),color=sub,fontSize=12.sp)
         Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-            listOf(Kind.ALL to t.all,Kind.IMAGE to t.images,Kind.VIDEO to t.videos,Kind.DOC to t.docs,Kind.OTHER to t.other).forEach { (item,title) ->
+            listOf(Kind.ALL to t.all,Kind.IMAGE to t.images,Kind.VIDEO to t.videos,Kind.DOC to t.docs,Kind.OTHER to t.other,Kind.APPS to t.apps).forEach { (item,title) ->
                 val active=kind==item
                 Box(Modifier.background(if(active) lilac else surface,RoundedCornerShape(50)).clickable { setKind(item) }.padding(horizontal=14.dp,vertical=9.dp)) {
                     Text(title,color=if(active) ink else fg,fontSize=11.sp,fontWeight=FontWeight.SemiBold)
