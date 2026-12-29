@@ -63,7 +63,8 @@ import com.google.android.gms.ads.interstitial.InterstitialAd
 import com.google.android.gms.ads.interstitial.InterstitialAdLoadCallback
 import com.google.android.gms.ads.FullScreenContentCallback
 
-private data class ShareFile(val uri: Uri, val name: String, val bytes: Long?, val mime: String?, val selected: Boolean = false)
+private data class ShareFile(val uri: Uri, val name: String, val bytes: Long?, val mime: String?, val selected: Boolean = false, val appPackage: String? = null)
+private data class InstalledApp(val name: String, val packageName: String, val icon: Bitmap?, val parts: List<ShareFile>)
 private enum class Page { HOME, FILES, TRANSFERS, SETTINGS }
 private enum class Kind { ALL, IMAGE, VIDEO, DOC, OTHER, APPS }
 
@@ -774,44 +775,48 @@ private fun FileThumbnail(file: ShareFile, dark: Boolean, modifier: Modifier = M
     }
 }
 
-private fun exportInstalledAppApks(context: android.content.Context): List<ShareFile> {
+private fun loadInstalledApps(context: android.content.Context): List<InstalledApp> {
     val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-    val apps = context.packageManager.queryIntentActivities(intent, 0)
-        .distinctBy { it.activityInfo.packageName }
-        .filter { it.activityInfo.packageName != context.packageName }
+    val packages = context.packageManager.queryIntentActivities(intent, PackageManager.MATCH_ALL)
+        .map { it.activityInfo.applicationInfo }
+        .distinctBy { it.packageName }
+        .filter { it.packageName != context.packageName }
     val dir = File(context.cacheDir, "app_exports").apply { mkdirs() }
-
-    return apps.flatMap { resolved ->
+    return packages.mapNotNull { info ->
         runCatching {
-            val info = resolved.activityInfo.applicationInfo
-            val label = resolved.loadLabel(context.packageManager).toString()
-                .replace(Regex("[^A-Za-z0-9._-]"), "_").take(48).ifBlank { "App" }
-            val packagePart = info.packageName.replace(Regex("[^A-Za-z0-9._-]"), "_")
-            // A split-installed app needs its base APK and every configuration/feature split.
-            val sources = buildList {
+            val appName = context.packageManager.getApplicationLabel(info).toString()
+            val iconBitmap = runCatching {
+                val drawable = context.packageManager.getApplicationIcon(info)
+                val width = drawable.intrinsicWidth.coerceAtLeast(1)
+                val height = drawable.intrinsicHeight.coerceAtLeast(1)
+                Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also { bitmap ->
+                    val canvas = android.graphics.Canvas(bitmap)
+                    drawable.setBounds(0, 0, canvas.width, canvas.height)
+                    drawable.draw(canvas)
+                }
+            }.getOrNull()
+            val safeLabel = appName.replace(Regex("[^A-Za-z0-9._-]"), "_").take(40).ifBlank { "App" }
+            val safePackage = info.packageName.replace(Regex("[^A-Za-z0-9._-]"), "_")
+            val sourceFiles = buildList {
                 add(File(info.sourceDir))
                 info.splitSourceDirs?.forEach { add(File(it)) }
             }.distinctBy { it.absolutePath }
-
-            sources.mapIndexedNotNull { index, source ->
+            val parts = sourceFiles.mapIndexedNotNull { index, source ->
                 runCatching {
                     if (!source.isFile || !source.canRead()) return@runCatching null
-                    val part = if (index == 0) "base" else "split_$index"
-                    val destination = File(dir, "${label}_${packagePart}_${part}.apk")
+                    val partName = if (index == 0) "base" else "split_$index"
+                    val destination = File(dir, "${safeLabel}_${safePackage}_${partName}.apk")
                     if (!destination.exists() || destination.length() != source.length() ||
-                        destination.lastModified() < source.lastModified()) {
-                        source.copyTo(destination, overwrite = true)
-                    }
-                    val uri = FileProvider.getUriForFile(
-                        context, context.packageName + ".fileprovider", destination
-                    )
+                        destination.lastModified() < source.lastModified()) source.copyTo(destination, overwrite = true)
                     ShareFile(
-                        uri, destination.name, destination.length(),
-                        "application/vnd.android.package-archive", false
+                        FileProvider.getUriForFile(context, context.packageName + ".fileprovider", destination),
+                        destination.name, destination.length(), "application/vnd.android.package-archive",
+                        false, info.packageName
                     )
                 }.getOrNull()
             }
-        }.getOrElse { emptyList() }
+            if (parts.isEmpty()) null else InstalledApp(appName, info.packageName, iconBitmap, parts)
+        }.getOrNull()
     }.sortedBy { it.name.lowercase() }
 }
 
