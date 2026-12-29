@@ -547,6 +547,7 @@ private fun TransfersPage(
     onSave:(ReceivedShareFile)->Unit,onAdvertise:()->Unit,onDiscover:()->Unit,onQuickConnect:()->Unit,onShowQr:()->Unit,onScanQr:()->Unit
 ) {
     val context = LocalContext.current
+    var previewReceived by remember { mutableStateOf<ReceivedShareFile?>(null) }
     Column(Modifier.padding(horizontal=18.dp),verticalArrangement=Arrangement.spacedBy(14.dp)) {
         Text(t.transfers,color=fg,fontSize=25.sp,fontWeight=FontWeight.ExtraBold)
         Text(tr(language,"CONNECT TO ANOTHER PHONE","အခြားဖုန်းတစ်လုံးနှင့် ချိတ်ဆက်ရန်","別の端末に接続"),color=sub,fontSize=10.sp,fontWeight=FontWeight.Bold)
@@ -604,22 +605,47 @@ private fun TransfersPage(
                             Text(received.name,color=fg,fontWeight=FontWeight.SemiBold,fontSize=12.sp)
                             Text(sizeText(received.file.length()),color=sub,fontSize=10.sp)
                         }
-                        TextButton(onClick={ nearby.removeReceived(received) }) {
-                            Text(tr(language,"Remove","ဖယ်ရှား","削除"),color=sub,fontSize=10.sp)
+                        val extension = received.name.substringAfterLast(".", "").lowercase()
+                        val isImage = extension in listOf("jpg","jpeg","png","gif","webp","bmp","heic")
+                        val isVideo = extension in listOf("mp4","mkv","mov","3gp","webm","avi")
+                        if (isImage || isVideo) {
+                            TextButton(onClick={ previewReceived=received }) {
+                                Text(tr(language,"View","ကြည့်ရန်","表示"),color=lilac,fontSize=11.sp)
+                            }
                         }
                         if (received.name.endsWith(".apk", true)) {
                             Button(onClick={installReceivedApk(context, received.file)},colors=ButtonDefaults.buttonColors(containerColor=mint)) {
                                 Text(tr(language,"Install","တပ်ဆင်ရန်","インストール"),color=ink)
                             }
                         }
-                        Text(
-                            tr(language,"Auto-saved to Downloads","Downloads ထဲ အလိုအလျောက်သိမ်းပြီး","Downloads に自動保存済み"),
-                            color=mint,fontSize=10.sp,fontWeight=FontWeight.SemiBold
-                        )
+                        TextButton(onClick={ nearby.removeReceived(received) }) {
+                            Text(tr(language,"Remove","ဖယ်ရှား","削除"),color=sub,fontSize=10.sp)
+                        }
                     }
                 }
             }
         }
+    }
+    previewReceived?.let { received ->
+        val mime = when (received.name.substringAfterLast(".", "").lowercase()) {
+            "jpg","jpeg" -> "image/jpeg"
+            "png" -> "image/png"
+            "gif" -> "image/gif"
+            "webp" -> "image/webp"
+            "bmp" -> "image/bmp"
+            "heic" -> "image/heic"
+            "mp4" -> "video/mp4"
+            "mkv" -> "video/x-matroska"
+            "mov" -> "video/quicktime"
+            "3gp" -> "video/3gpp"
+            "webm" -> "video/webm"
+            "avi" -> "video/x-msvideo"
+            else -> "application/octet-stream"
+        }
+        FilePreviewDialog(
+            ShareFile(Uri.fromFile(received.file), received.name, received.file.length(), mime, false),
+            { previewReceived = null }
+        )
     }
 }
 
