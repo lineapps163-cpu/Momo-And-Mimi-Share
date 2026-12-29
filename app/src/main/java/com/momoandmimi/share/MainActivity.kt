@@ -739,18 +739,42 @@ private fun FileThumbnail(file: ShareFile, dark: Boolean, modifier: Modifier = M
 
 private fun exportInstalledAppApks(context: android.content.Context): List<ShareFile> {
     val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-    val apps = context.packageManager.queryIntentActivities(intent, 0).distinctBy { it.activityInfo.packageName }.filter { it.activityInfo.packageName != context.packageName }
+    val apps = context.packageManager.queryIntentActivities(intent, 0)
+        .distinctBy { it.activityInfo.packageName }
+        .filter { it.activityInfo.packageName != context.packageName }
     val dir = File(context.cacheDir, "app_exports").apply { mkdirs() }
-    return apps.mapNotNull { resolved ->
+
+    return apps.flatMap { resolved ->
         runCatching {
             val info = resolved.activityInfo.applicationInfo
-            val source = File(info.sourceDir)
-            val safeName = resolved.loadLabel(context.packageManager).toString().replace(Regex("[^A-Za-z0-9._-]"), "_").take(48).ifBlank { "App" }
-            val destination = File(dir, "${safeName}_${info.packageName.substringAfterLast('.')}.apk")
-            if (!destination.exists() || destination.length() != source.length()) source.copyTo(destination, overwrite = true)
-            val uri = FileProvider.getUriForFile(context, context.packageName + ".fileprovider", destination)
-            ShareFile(uri, destination.name, destination.length(), "application/vnd.android.package-archive", false)
-        }.getOrNull()
+            val label = resolved.loadLabel(context.packageManager).toString()
+                .replace(Regex("[^A-Za-z0-9._-]"), "_").take(48).ifBlank { "App" }
+            val packagePart = info.packageName.replace(Regex("[^A-Za-z0-9._-]"), "_")
+            // A split-installed app needs its base APK and every configuration/feature split.
+            val sources = buildList {
+                add(File(info.sourceDir))
+                info.splitSourceDirs?.forEach { add(File(it)) }
+            }.distinctBy { it.absolutePath }
+
+            sources.mapIndexedNotNull { index, source ->
+                runCatching {
+                    if (!source.isFile || !source.canRead()) return@runCatching null
+                    val part = if (index == 0) "base" else "split_$index"
+                    val destination = File(dir, "${label}_${packagePart}_${part}.apk")
+                    if (!destination.exists() || destination.length() != source.length() ||
+                        destination.lastModified() < source.lastModified()) {
+                        source.copyTo(destination, overwrite = true)
+                    }
+                    val uri = FileProvider.getUriForFile(
+                        context, context.packageName + ".fileprovider", destination
+                    )
+                    ShareFile(
+                        uri, destination.name, destination.length(),
+                        "application/vnd.android.package-archive", false
+                    )
+                }.getOrNull()
+            }
+        }.getOrElse { emptyList() }
     }.sortedBy { it.name.lowercase() }
 }
 
