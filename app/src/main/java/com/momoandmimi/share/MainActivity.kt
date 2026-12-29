@@ -546,6 +546,7 @@ private fun TransfersPage(
     t:Labels,language:String,fg:Color,sub:Color,surface:Color,nearby:NearbyManager,
     onSave:(ReceivedShareFile)->Unit,onAdvertise:()->Unit,onDiscover:()->Unit,onQuickConnect:()->Unit,onShowQr:()->Unit,onScanQr:()->Unit
 ) {
+    val context = LocalContext.current
     Column(Modifier.padding(horizontal=18.dp),verticalArrangement=Arrangement.spacedBy(14.dp)) {
         Text(t.transfers,color=fg,fontSize=25.sp,fontWeight=FontWeight.ExtraBold)
         Text(tr(language,"CONNECT TO ANOTHER PHONE","အခြားဖုန်းတစ်လုံးနှင့် ချိတ်ဆက်ရန်","別の端末に接続"),color=sub,fontSize=10.sp,fontWeight=FontWeight.Bold)
