@@ -17,6 +17,8 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import java.io.File
 import java.io.FileOutputStream
+import java.io.BufferedInputStream
+import java.io.BufferedOutputStream
 import android.util.Base64
 import java.util.concurrent.Executors
 
@@ -214,7 +216,7 @@ class NearbyManager(private val context: Context) {
     fun startAdvertising(deviceName: String) {
         readinessIssue()?.let { status.value = it; return }
         status.value = "Making this phone visible…"
-        val options = AdvertisingOptions.Builder().setStrategy(Strategy.P2P_CLUSTER).build()
+        val options = AdvertisingOptions.Builder().setStrategy(Strategy.P2P_POINT_TO_POINT).build()
         client.startAdvertising(deviceName, SERVICE_ID, lifecycleCallback, options)
             .addOnSuccessListener { status.value = "Visible to nearby Momo And Mimi Share devices" }
             .addOnFailureListener { status.value = "Could not start visibility: ${it.localizedMessage ?: "unknown error"}" }
@@ -375,8 +377,18 @@ class NearbyManager(private val context: Context) {
         io.execute {
             val cached = File(context.cacheDir, "outgoing_${System.currentTimeMillis()}_${safeName(item.name)}")
             runCatching {
-                context.contentResolver.openInputStream(item.uri)?.use { input ->
-                    FileOutputStream(cached).use { output -> input.copyTo(output) }
+                context.contentResolver.openInputStream(item.uri)?.use { rawInput ->
+                    BufferedInputStream(rawInput, 256 * 1024).use { input ->
+                        BufferedOutputStream(FileOutputStream(cached), 256 * 1024).use { output ->
+                            val buffer = ByteArray(256 * 1024)
+                            while (true) {
+                                val count = input.read(buffer)
+                                if (count < 0) break
+                                output.write(buffer, 0, count)
+                            }
+                            output.flush()
+                        }
+                    }
                 } ?: error("Unable to read selected file")
                 cached
             }.onSuccess { prepared ->
@@ -419,8 +431,18 @@ class NearbyManager(private val context: Context) {
         io.execute {
             val target = File(receivedDirectory, "incoming_${System.currentTimeMillis()}_${safeName(name)}")
             runCatching {
-                context.contentResolver.openInputStream(source)?.use { input ->
-                    FileOutputStream(target).use { output -> input.copyTo(output) }
+                context.contentResolver.openInputStream(source)?.use { rawInput ->
+                    BufferedInputStream(rawInput, 256 * 1024).use { input ->
+                        BufferedOutputStream(FileOutputStream(target), 256 * 1024).use { output ->
+                            val buffer = ByteArray(256 * 1024)
+                            while (true) {
+                                val count = input.read(buffer)
+                                if (count < 0) break
+                                output.write(buffer, 0, count)
+                            }
+                            output.flush()
+                        }
+                    }
                 } ?: error("Unable to open incoming file")
             }.onSuccess {
                 val publicSaveResult = runCatching {
