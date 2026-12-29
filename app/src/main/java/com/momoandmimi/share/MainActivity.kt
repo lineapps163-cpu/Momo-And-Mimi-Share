@@ -595,7 +595,7 @@ private fun TransfersPage(
                         Text(nearby.transferProgress.value.toString()+"%",color=fg,fontSize=23.sp,fontWeight=FontWeight.ExtraBold)
                         Column(horizontalAlignment=Alignment.End) {
                             Text(tr(language,"LIVE SPEED","လက်ရှိလွှဲပြောင်းနှုန်း","リアルタイム速度"),color=sub,fontSize=9.sp,fontWeight=FontWeight.Bold,letterSpacing=0.8.sp)
-                            Text(formatSpeed(nearby.transferSpeedBytesPerSecond.value)+"/s",color=mint,fontSize=19.sp,fontWeight=FontWeight.ExtraBold)
+                            Text(formatSpeed(nearby.transferSpeedBytesPerSecond.value),color=mint,fontSize=19.sp,fontWeight=FontWeight.ExtraBold)
                         }
                     }
                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
