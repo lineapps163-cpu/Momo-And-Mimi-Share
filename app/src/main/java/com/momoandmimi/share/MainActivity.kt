@@ -591,11 +591,24 @@ private fun TransfersPage(
                         Text(if(nearby.isSending.value) tr(language,"SENDING","ပို့နေသည်","送信中") else tr(language,"LATEST","နောက်ဆုံး","最新"),color=mint,fontSize=9.sp,fontWeight=FontWeight.Bold)
                     }
                     LinearProgressIndicator(progress={nearby.transferProgress.value/100f},modifier=Modifier.fillMaxWidth(),color=mint,trackColor=if(fg==paper) raised else Color(0xFFE6E2F2))
-                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
-                        Text(nearby.transferProgress.value.toString()+"%  •  "+sizeText(nearby.transferredBytes.value)+" / "+sizeText(nearby.totalTransferBytes.value),color=sub,fontSize=10.sp)
-                        Text(formatSpeed(nearby.transferSpeedBytesPerSecond.value),color=mint,fontSize=10.sp,fontWeight=FontWeight.Bold)
+                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
+                        Text(nearby.transferProgress.value.toString()+"%",color=fg,fontSize=23.sp,fontWeight=FontWeight.ExtraBold)
+                        Column(horizontalAlignment=Alignment.End) {
+                            Text(tr(language,"LIVE SPEED","လက်ရှိလွှဲပြောင်းနှုန်း","リアルタイム速度"),color=sub,fontSize=9.sp,fontWeight=FontWeight.Bold,letterSpacing=0.8.sp)
+                            Text(formatSpeed(nearby.transferSpeedBytesPerSecond.value)+"/s",color=mint,fontSize=19.sp,fontWeight=FontWeight.ExtraBold)
+                        }
                     }
-                    Text(if(nearby.transferEtaSeconds.value!=null) tr(language,"About ","ခန့်မှန်းကျန်ချိန် ","残り約")+formatDuration(nearby.transferEtaSeconds.value!!) else tr(language,"Calculating remaining time…","ကျန်ချိန်တွက်ချက်နေသည်…","残り時間を計算中…"),color=sub,fontSize=10.sp)
+                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
+                        Column {
+                            Text(tr(language,"TRANSFERRED","လွှဲပြီး","転送済み"),color=sub,fontSize=8.sp,fontWeight=FontWeight.Bold)
+                            Text(sizeText(nearby.transferredBytes.value)+" / "+sizeText(nearby.totalTransferBytes.value),color=fg,fontSize=11.sp,fontWeight=FontWeight.SemiBold)
+                        }
+                        Column(horizontalAlignment=Alignment.End) {
+                            Text(tr(language,"TIME LEFT","ကျန်ချိန်","残り時間"),color=sub,fontSize=8.sp,fontWeight=FontWeight.Bold)
+                            Text(nearby.transferEtaSeconds.value?.let { formatDuration(it) } ?: "—",color=fg,fontSize=11.sp,fontWeight=FontWeight.SemiBold)
+                        }
+                    }
+                    Text(tr(language,"Live transfer updates","လွှဲပြောင်းနှုန်းကို တိုက်ရိုက်ပြသနေသည်","転送状況をリアルタイム表示"),color=sub,fontSize=9.sp)
                 }
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
                     Text(tr(language,"Waiting in queue","တန်းစီစောင့်ဆိုင်းနေသောဖိုင်","待機中のファイル"),color=sub,fontSize=11.sp)
