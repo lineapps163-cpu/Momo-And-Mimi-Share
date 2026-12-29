@@ -612,9 +612,10 @@ private fun TransfersPage(
                                 Text(tr(language,"Install","တပ်ဆင်ရန်","インストール"),color=ink)
                             }
                         }
-                        Button(onClick={onSave(received)},colors=ButtonDefaults.buttonColors(containerColor=lilac)) {
-                            Text(tr(language,"Save","သိမ်းရန်","保存"),color=ink)
-                        }
+                        Text(
+                            tr(language,"Auto-saved to Downloads","Downloads ထဲ အလိုအလျောက်သိမ်းပြီး","Downloads に自動保存済み"),
+                            color=mint,fontSize=10.sp,fontWeight=FontWeight.SemiBold
+                        )
                     }
                 }
             }
