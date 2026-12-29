@@ -40,7 +40,7 @@ fun installReceivedApk(context: Context, selectedFile: File) {
         }
         val base = candidates.firstOrNull { it.second.splitNames.isNullOrEmpty() }
             ?: error("The base APK is missing. Receive the complete app package first.")
-        val splits = candidates.filter { !it.second.splitNames.isNullOrEmpty() }
+        val splits: List<Pair<File, android.content.pm.PackageInfo>> = candidates.filter { !it.second.splitNames.isNullOrEmpty() }
             .distinctBy { it.second.splitNames?.firstOrNull() }
         val installer = context.packageManager.packageInstaller
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
