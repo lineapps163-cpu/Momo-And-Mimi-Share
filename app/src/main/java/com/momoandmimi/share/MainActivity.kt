@@ -154,7 +154,7 @@ private fun labels(language:String): Labels = when(language) {
         "Choose files","Share files","Selected files","Clear selection","Nearby devices",
         "Find nearby phones, connect, and send or receive files.","No transfers yet",
         "Connect another phone above. Sent and received files will appear here when a transfer starts.",
-        "Language","Appearance","Dark","Light","All","Images","Videos","Documents","Other",
+        "Language","Appearance","Dark","Light","All","Images","Videos","Documents","Other","Apps",
         "No files selected yet","Ready")
 }
 
@@ -304,7 +304,7 @@ private fun MomoShare(nearby: NearbyManager, onTransferAdBreak:()->Unit, onShare
                             { runNearbyAction("qr") }, { runNearbyAction("scan") },
                             { picker.launch(arrayOf("*/*")) }, { pageName=Page.FILES.name }, { pageName=Page.FILES.name })
                         Page.FILES -> FilesPage(t,files,kind,language,foreground,secondary,surface,dark,nearby,fileMessage,
-                            { kindName=it.name }, { picker.launch(arrayOf("*/*")) }, requestPhoneScan,
+                            { selectedKind -> kindName=selectedKind.name; if (selectedKind==Kind.APPS) { scope.launch { fileMessage="Loading installed apps…"; val appFiles=withContext(Dispatchers.IO) { exportInstalledAppApks(context) }; files.removeAll { it.name.endsWith(".apk",true) }; files.addAll(appFiles); fileMessage="Found ${appFiles.size} installed apps" } } }, { picker.launch(arrayOf("*/*")) }, requestPhoneScan,
                             { file -> val index=files.indexOfFirst { it.uri==file.uri }; if(index>=0) files[index]=files[index].copy(selected=!files[index].selected) },
                             { files.remove(it) },
                             { files.indices.forEach { index -> files[index]=files[index].copy(selected=false) } },
@@ -735,6 +735,23 @@ private fun FileThumbnail(file: ShareFile, dark: Boolean, modifier: Modifier = M
             }
         } else Text(fileGlyph(file.mime),fontSize=20.sp,color=if(dark) paper else ink)
     }
+}
+
+private fun exportInstalledAppApks(context: android.content.Context): List<ShareFile> {
+    val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+    val apps = context.packageManager.queryIntentActivities(intent, 0).distinctBy { it.activityInfo.packageName }.filter { it.activityInfo.packageName != context.packageName }
+    val dir = File(context.cacheDir, "app_exports").apply { mkdirs() }
+    return apps.mapNotNull { resolved ->
+        runCatching {
+            val info = resolved.activityInfo.applicationInfo
+            val source = File(info.sourceDir)
+            val safeName = resolved.loadLabel(context.packageManager).toString().replace(Regex("[^A-Za-z0-9._-]"), "_").take(48).ifBlank { "App" }
+            val destination = File(dir, "${safeName}_${info.packageName.substringAfterLast('.')}.apk")
+            if (!destination.exists() || destination.length() != source.length()) source.copyTo(destination, overwrite = true)
+            val uri = FileProvider.getUriForFile(context, context.packageName + ".fileprovider", destination)
+            ShareFile(uri, destination.name, destination.length(), "application/vnd.android.package-archive", false)
+        }.getOrNull()
+    }.sortedBy { it.name.lowercase() }
 }
 
 private fun queryPhoneFiles(context: android.content.Context): List<ShareFile> {
