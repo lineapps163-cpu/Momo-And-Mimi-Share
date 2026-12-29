@@ -1,6 +1,10 @@
 package com.momoandmimi.share
 
 import android.content.Context
+import android.content.ContentValues
+import android.os.Environment
+import android.provider.MediaStore
+import java.net.URLConnection
 import android.bluetooth.BluetoothAdapter
 import android.location.LocationManager
 import android.os.Build
@@ -419,6 +423,32 @@ class NearbyManager(private val context: Context) {
                     FileOutputStream(target).use { output -> input.copyTo(output) }
                 } ?: error("Unable to open incoming file")
             }.onSuccess {
+                val publicSaveResult = runCatching {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        val mime = URLConnection.guessContentTypeFromName(name) ?: "application/octet-stream"
+                        val values = ContentValues().apply {
+                            put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+                            put(MediaStore.MediaColumns.MIME_TYPE, mime)
+                            put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/Momo And Mimi Share")
+                            put(MediaStore.MediaColumns.IS_PENDING, 1)
+                        }
+                        val resolver = context.contentResolver
+                        val destination = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                            ?: error("Could not create Downloads file")
+                        try {
+                            resolver.openOutputStream(destination)?.use { output ->
+                                target.inputStream().use { input -> input.copyTo(output) }
+                            } ?: error("Could not write Downloads file")
+                            val ready = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
+                            resolver.update(destination, ready, null, null)
+                        } catch (failure: Throwable) {
+                            resolver.delete(destination, null, null)
+                            throw failure
+                        }
+                    } else {
+                        error("Automatic public Downloads saving requires Android 10 or later")
+                    }
+                }
                 main.post {
                     receivedFiles.add(ReceivedShareFile(System.currentTimeMillis(), name, target))
                     transferHistory.add(0, TransferHistoryItem(System.currentTimeMillis(), name, "Received", true, target.length()))
@@ -427,7 +457,11 @@ class NearbyManager(private val context: Context) {
                     persistReceivedFiles()
                     transferProgress.value = 100
                     transferLabel.value = name
-                    status.value = "Received $name"
+                    status.value = if (publicSaveResult.isSuccess) {
+                        "Received and saved to Downloads/Momo And Mimi Share: $name"
+                    } else {
+                        "Received in app. Public save failed: ${publicSaveResult.exceptionOrNull()?.localizedMessage ?: "unknown error"}"
+                    }
                 }
             }.onFailure { failure ->
                 target.delete()
