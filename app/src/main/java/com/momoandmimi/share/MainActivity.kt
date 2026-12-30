@@ -412,12 +412,72 @@ private fun HomePage(t:Labels,files:List<ShareFile>,receivedCount:Int,language:S
 
 @Composable
 private fun MomoMimiSplash(dark:Boolean) {
-    Box(Modifier.fillMaxSize().background(Brush.linearGradient(if (dark) listOf(Color(0xFF10162B),Color(0xFF342B63),Color(0xFF164A50)) else listOf(Color(0xFFF5F0FF),Color(0xFFE4F8F2)))), contentAlignment=Alignment.Center) {
-        Column(horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(13.dp)) {
-            androidx.compose.foundation.Image(painter=painterResource(id=R.drawable.ic_momo_mimi),contentDescription="Momo and Mimi",modifier=Modifier.size(164.dp))
-            Text("Momo And Mimi",color=if(dark) paper else ink,fontSize=27.sp,fontWeight=FontWeight.ExtraBold)
-            Text("SHARE • CONNECT • ENJOY",color=if(dark) mint else Color(0xFF168C77),fontSize=10.sp,fontWeight=FontWeight.Bold,letterSpacing=2.sp)
-            CircularProgressIndicator(color=lilac,strokeWidth=3.dp,modifier=Modifier.size(25.dp))
+    val titleColor = Color(0xFFF8F7FF)
+    val accentBlue = Color(0xFF36CFFF)
+    val accentPink = Color(0xFFFF78C8)
+    val progress = remember { androidx.compose.animation.core.Animatable(0.08f) }
+    LaunchedEffect(Unit) {
+        progress.animateTo(
+            targetValue = 0.92f,
+            animationSpec = androidx.compose.animation.core.tween(
+                durationMillis = 1850,
+                easing = androidx.compose.animation.core.FastOutSlowInEasing
+            )
+        )
+    }
+    Box(
+        Modifier.fillMaxSize().background(
+            Brush.verticalGradient(listOf(Color(0xFF07164A),Color(0xFF123D91),Color(0xFF2467B8),Color(0xFF101E55)))
+        ),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            Modifier.fillMaxSize().padding(horizontal=28.dp, vertical=42.dp),
+            horizontalAlignment=Alignment.CenterHorizontally,
+            verticalArrangement=Arrangement.Center
+        ) {
+            Text("✦      ✧      ✦",color=Color(0xFFFFD8F2),fontSize=22.sp)
+            Spacer(Modifier.height(12.dp))
+            Box(
+                Modifier.size(220.dp).background(
+                    Brush.radialGradient(listOf(Color(0x6646CFFF),Color(0x223B72FF),Color.Transparent)),
+                    CircleShape
+                ),
+                contentAlignment=Alignment.Center
+            ) {
+                androidx.compose.foundation.Image(
+                    painter=painterResource(id=R.drawable.ic_momo_mimi),
+                    contentDescription="Momo and Mimi",
+                    modifier=Modifier.size(184.dp),
+                    contentScale=androidx.compose.ui.layout.ContentScale.Fit
+                )
+            }
+            Spacer(Modifier.height(16.dp))
+            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.Center) {
+                Text("Momo",color=accentBlue,fontSize=35.sp,fontWeight=FontWeight.Black)
+                Text("  &  ",color=titleColor,fontSize=23.sp,fontWeight=FontWeight.Bold)
+                Text("Mimi",color=accentPink,fontSize=35.sp,fontWeight=FontWeight.Black)
+            }
+            Text("SHARE",color=titleColor,fontSize=27.sp,fontWeight=FontWeight.ExtraBold,letterSpacing=5.sp)
+            Spacer(Modifier.height(13.dp))
+            Text("◉  CONNECTING YOUR WORLD  ◉",color=Color(0xFFB9EFFF),fontSize=10.sp,fontWeight=FontWeight.Bold,letterSpacing=1.4.sp)
+            Spacer(Modifier.height(46.dp))
+            Text("Loading…",color=titleColor,fontSize=18.sp,fontWeight=FontWeight.Bold)
+            Spacer(Modifier.height(13.dp))
+            Box(
+                Modifier.fillMaxWidth().height(13.dp).background(Color(0x664B8DFF),RoundedCornerShape(20.dp)).padding(2.dp)
+            ) {
+                Box(
+                    Modifier.fillMaxWidth(progress.value).fillMaxHeight().background(
+                        Brush.horizontalGradient(listOf(accentBlue,Color(0xFF8BDEFF),accentPink)),
+                        RoundedCornerShape(20.dp)
+                    )
+                )
+            }
+            Spacer(Modifier.height(17.dp))
+            Text("Share Faster • Connect Closer ♥",color=Color(0xFFE6E8FF),fontSize=13.sp,fontWeight=FontWeight.SemiBold)
+            Spacer(Modifier.height(30.dp))
+            Text("Made with Momo & Mimi",color=Color(0xFFB5C8F4),fontSize=10.sp)
         }
     }
 }
