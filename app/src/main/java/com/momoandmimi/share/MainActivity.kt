@@ -242,8 +242,17 @@ private fun MomoShare(nearby: NearbyManager, onTransferAdBreak:()->Unit, onShare
         scope.launch {
             fileMessage = tr(language,"Scanning phone storage…","ဖုန်းထဲရှိဖိုင်များ ရှာဖွေနေသည်…","端末内のファイルを検索中…")
             val found = withContext(Dispatchers.IO) { queryPhoneFiles(context) }
+            // Keep manually picked and app-export files when the phone library is rescanned.
+            // A scan should refresh the library, not silently discard the user's current selection.
+            val preserved = files.filter { it.selected || it.appPackage != null }
+            val merged = (found + preserved)
+                .distinctBy { it.uri }
+                .map { scanned ->
+                    val previous = files.firstOrNull { it.uri == scanned.uri }
+                    if (previous != null && previous.selected) scanned.copy(selected = true) else scanned
+                }
             files.clear()
-            files.addAll(found)
+            files.addAll(merged)
             fileMessage = tr(language,"Found ","တွေ့ရှိသောဖိုင် ","見つかったファイル ") + found.size
         }
     }
