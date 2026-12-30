@@ -73,8 +73,9 @@ class NearbyManager(private val context: Context) {
     private val pendingIncoming = mutableMapOf<Long, Pair<String, Uri>>()
     private val receivedDirectory = File(context.filesDir, "received").apply { mkdirs() }
     private val receivedPrefs = context.applicationContext.getSharedPreferences("received_file_history", Context.MODE_PRIVATE)
+    private val historyPrefs = context.applicationContext.getSharedPreferences("transfer_history", Context.MODE_PRIVATE)
 
-    init { restoreReceivedFiles() }
+    init { restoreReceivedFiles(); restoreTransferHistory() }
 
     private val payloadCallback = object : PayloadCallback() {
         override fun onPayloadReceived(endpointId: String, payload: Payload) {
@@ -477,6 +478,7 @@ class NearbyManager(private val context: Context) {
                     completedTransferCount.value += 1
                     while (transferHistory.size > 50) transferHistory.removeAt(transferHistory.lastIndex)
                     persistReceivedFiles()
+                    persistTransferHistory()
                     transferProgress.value = 100
                     transferLabel.value = name
                     status.value = if (publicSaveResult.isSuccess) {
@@ -516,6 +518,7 @@ class NearbyManager(private val context: Context) {
             transferHistory.add(0, TransferHistoryItem(System.currentTimeMillis(), completedName, "Sent", lastOutgoingSuccess, completedBytes))
             if (lastOutgoingSuccess) completedTransferCount.value += 1
             while (transferHistory.size > 50) transferHistory.removeAt(transferHistory.lastIndex)
+            persistTransferHistory()
         }
         activeCachedFile?.delete()
         activeCachedFile = null
@@ -529,6 +532,28 @@ class NearbyManager(private val context: Context) {
             status.value = "Preparing next file…"
             processNextOutgoing()
         }
+    }
+
+    private fun persistTransferHistory() {
+        val records = transferHistory.take(50).map { item ->
+            listOf(item.id.toString(), Base64.encodeToString(item.name.toByteArray(Charsets.UTF_8), Base64.NO_WRAP), item.direction,
+                if (item.success) "1" else "0", item.bytes?.toString() ?: "-").joinToString("|")
+        }.toSet()
+        historyPrefs.edit().putStringSet("items", records).apply()
+    }
+
+    private fun restoreTransferHistory() {
+        val records = historyPrefs.getStringSet("items", emptySet()).orEmpty()
+        val restored = records.mapNotNull { record ->
+            runCatching {
+                val parts = record.split("|", limit=5)
+                require(parts.size == 5)
+                TransferHistoryItem(parts[0].toLong(), Base64.decode(parts[1], Base64.NO_WRAP).toString(Charsets.UTF_8),
+                    parts[2], parts[3] == "1", parts[4].takeIf { it != "-" }?.toLong())
+            }.getOrNull()
+        }.sortedByDescending { it.id }
+        transferHistory.clear()
+        transferHistory.addAll(restored.take(50))
     }
 
     fun removeReceived(file: ReceivedShareFile) {
