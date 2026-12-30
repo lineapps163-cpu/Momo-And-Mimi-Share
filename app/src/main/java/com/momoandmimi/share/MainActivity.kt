@@ -293,14 +293,21 @@ private fun MomoShare(nearby: NearbyManager, onTransferAdBreak:()->Unit, onShare
                         Text("Momo And Mimi", color=foreground, fontSize=19.sp, fontWeight=FontWeight.Bold)
                         Text(t.tagline, color=secondary, fontSize=8.sp, letterSpacing=1.sp)
                     }
-                    Text("● " + t.ready, color=mint, fontSize=10.sp, fontWeight=FontWeight.Bold)
+                    val isConnected = nearby.connectedPeer.value != null
+                    Text(
+                        "● " + if (isConnected) tr(language,"Connected","ချိတ်ဆက်ပြီး","接続済み")
+                        else tr(language,"Ready","အသင့်ဖြစ်ပြီ","準備完了"),
+                        color=if (isConnected) mint else secondary,
+                        fontSize=10.sp,
+                        fontWeight=FontWeight.Bold
+                    )
                 }
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
                     when(page) {
                         Page.HOME -> HomePage(t,files,nearby.receivedFiles.size,language,foreground,secondary,surface,dark,nearby,
                             { runNearbyAction("advertise") }, { runNearbyAction("discover") }, { runNearbyAction("quick") },
                             { runNearbyAction("qr") }, { runNearbyAction("scan") },
-                            { picker.launch(arrayOf("*/*")) }, { pageName=Page.FILES.name }, { pageName=Page.FILES.name })
+                            { runNearbyAction("quick"); picker.launch(arrayOf("*/*")) }, { pageName=Page.FILES.name }, { pageName=Page.FILES.name })
                         Page.FILES -> FilesPage(t,files,installedApps,kind,language,foreground,secondary,surface,dark,nearby,fileMessage,
                             { selectedKind -> kindName=selectedKind.name; if (selectedKind==Kind.APPS) { scope.launch { fileMessage="Loading installed apps…"; val appList=withContext(Dispatchers.IO) { loadInstalledApps(context) }; installedApps.clear(); installedApps.addAll(appList); files.removeAll { it.appPackage != null }; files.addAll(appList.flatMap { it.parts }); fileMessage="Found ${appList.size} installed apps" } } }, { picker.launch(arrayOf("*/*")) }, requestPhoneScan,
                             { file -> val index=files.indexOfFirst { it.uri==file.uri }; if(index>=0) files[index]=files[index].copy(selected=!files[index].selected) },
