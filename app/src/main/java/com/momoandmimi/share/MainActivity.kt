@@ -66,7 +66,7 @@ import com.google.android.gms.ads.FullScreenContentCallback
 private data class ShareFile(val uri: Uri, val name: String, val bytes: Long?, val mime: String?, val selected: Boolean = false, val appPackage: String? = null)
 private data class InstalledApp(val name: String, val packageName: String, val icon: Bitmap?, val parts: List<ShareFile>)
 private enum class Page { HOME, FILES, TRANSFERS, SETTINGS }
-private enum class Kind { ALL, IMAGE, VIDEO, DOC, OTHER, APPS }
+private enum class Kind { ALL, IMAGE, VIDEO, MUSIC, DOC, OTHER, APPS }
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -447,6 +447,7 @@ private fun FilesPage(t:Labels,files:List<ShareFile>,apps:List<InstalledApp>,kin
         Kind.ALL -> true
         Kind.IMAGE -> f.mime?.startsWith("image/")==true
         Kind.VIDEO -> f.mime?.startsWith("video/")==true
+        Kind.MUSIC -> f.mime?.startsWith("audio/")==true || f.name.substringAfterLast('.', "").lowercase() in listOf("mp3","m4a","aac","wav","ogg","flac","opus","wma")
         Kind.DOC -> f.mime=="application/pdf" || f.name.substringAfterLast('.', "").lowercase() in listOf("pdf","txt","doc","docx","xls","xlsx","ppt","pptx")
         Kind.OTHER -> f.mime?.startsWith("image/")!=true && f.mime?.startsWith("video/")!=true && f.mime!="application/pdf" && !f.name.endsWith(".apk", true)
         Kind.APPS -> f.name.endsWith(".apk", true)
@@ -455,7 +456,7 @@ private fun FilesPage(t:Labels,files:List<ShareFile>,apps:List<InstalledApp>,kin
         Text(t.files,color=fg,fontSize=25.sp,fontWeight=FontWeight.ExtraBold)
         Text(files.count { it.selected }.toString()+" selected • "+files.size+" files • "+sizeText(files.mapNotNull { it.bytes }.sum()),color=sub,fontSize=12.sp)
         Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-            listOf(Kind.ALL to t.all,Kind.IMAGE to t.images,Kind.VIDEO to t.videos,Kind.DOC to t.docs,Kind.OTHER to t.other,Kind.APPS to t.apps).forEach { (item,title) ->
+            listOf(Kind.ALL to t.all,Kind.IMAGE to t.images,Kind.VIDEO to t.videos,Kind.MUSIC to tr(language,"Music","သီချင်း","音楽"),Kind.DOC to t.docs,Kind.OTHER to t.other,Kind.APPS to t.apps).forEach { (item,title) ->
                 val active=kind==item
                 Box(Modifier.background(if(active) lilac else surface,RoundedCornerShape(50)).clickable { setKind(item) }.padding(horizontal=14.dp,vertical=9.dp)) {
                     Text(title,color=if(active) ink else fg,fontSize=11.sp,fontWeight=FontWeight.SemiBold)
@@ -509,7 +510,7 @@ private fun FilesPage(t:Labels,files:List<ShareFile>,apps:List<InstalledApp>,kin
             }
         } else {
             filtered.forEach { file ->
-                Card(modifier=Modifier.clickable { if (file.mime?.startsWith("image/")==true || file.mime?.startsWith("video/")==true || file.name.substringAfterLast(".","").lowercase() in listOf("jpg","jpeg","png","gif","webp","mp4","mkv","mov","3gp","webm")) previewFile=file }, colors=CardDefaults.cardColors(containerColor=surface),shape=RoundedCornerShape(18.dp)) {
+                Card(modifier=Modifier.clickable { if (file.mime?.startsWith("image/")==true || file.mime?.startsWith("video/")==true || file.mime?.startsWith("audio/")==true || file.name.substringAfterLast(".","").lowercase() in listOf("jpg","jpeg","png","gif","webp","mp4","mkv","mov","3gp","webm","mp3","m4a","aac","wav","ogg","flac","opus","wma")) previewFile=file }, colors=CardDefaults.cardColors(containerColor=surface),shape=RoundedCornerShape(18.dp)) {
                     Row(Modifier.fillMaxWidth().padding(13.dp),verticalAlignment=Alignment.CenterVertically) {
                         FileThumbnail(file=file, dark=dark, modifier=Modifier.size(58.dp))
                         Column(Modifier.weight(1f).padding(horizontal=11.dp)) {
@@ -530,6 +531,40 @@ private fun FilesPage(t:Labels,files:List<ShareFile>,apps:List<InstalledApp>,kin
 @Composable
 private fun FilePreviewDialog(file: ShareFile, onDismiss: () -> Unit) {
     val context = LocalContext.current
+    val extension = file.name.substringAfterLast(".", "").lowercase()
+    val isAudio = file.mime?.startsWith("audio/") == true || extension in listOf("mp3","m4a","aac","wav","ogg","flac","opus","wma")
+    if (isAudio) {
+        var player by remember(file.uri) { mutableStateOf<android.media.MediaPlayer?>(null) }
+        var playing by remember(file.uri) { mutableStateOf(false) }
+        var error by remember(file.uri) { mutableStateOf<String?>(null) }
+        DisposableEffect(file.uri) { onDispose { runCatching { player?.stop() }; player?.release(); player = null } }
+        Dialog(onDismissRequest=onDismiss) {
+            Surface(shape=RoundedCornerShape(22.dp),color=panelDark) {
+                Column(Modifier.fillMaxWidth().padding(22.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(14.dp)) {
+                    Text("♫",color=lilac,fontSize=48.sp)
+                    Text(file.name,color=Color.White,fontWeight=FontWeight.Bold,fontSize=14.sp,maxLines=3)
+                    Text(sizeText(file.bytes),color=Color.LightGray,fontSize=11.sp)
+                    Row(horizontalArrangement=Arrangement.spacedBy(12.dp),verticalAlignment=Alignment.CenterVertically) {
+                        Button(onClick={
+                            runCatching {
+                                if (player == null) {
+                                    player = android.media.MediaPlayer().apply {
+                                        setDataSource(context, file.uri)
+                                        setOnCompletionListener { playing=false }
+                                        prepare()
+                                    }
+                                }
+                                if (playing) { player?.pause(); playing=false } else { player?.start(); playing=true }
+                            }.onFailure { error=it.localizedMessage ?: "Unable to play this audio" }
+                        },colors=ButtonDefaults.buttonColors(containerColor=lilac)) { Text(if(playing) "Pause" else "Play",color=ink,fontWeight=FontWeight.Bold) }
+                        OutlinedButton(onClick={ runCatching { player?.stop() }; player?.release(); player=null; playing=false }) { Text("Stop",color=Color.White) }
+                    }
+                    error?.let { Text(it,color=Color(0xFFFFB4AB),fontSize=11.sp) }
+                    TextButton(onClick=onDismiss) { Text("Close",color=Color.White) }
+                }
+            }
+        }
+    } else {
     val isVideo = file.mime?.startsWith("video/") == true || file.name.substringAfterLast(".","").lowercase() in listOf("mp4","mkv","mov","3gp","webm","avi")
     if (isVideo) {
         val player = remember(file.uri) { VideoView(context) }
@@ -568,6 +603,7 @@ private fun FilePreviewDialog(file: ShareFile, onDismiss: () -> Unit) {
                 }
             }
         }
+    }
     }
 }
 
@@ -625,6 +661,8 @@ private fun TransfersPage(
                         Column(Modifier.weight(1f).padding(horizontal=10.dp)) {
                             Text(item.name,color=fg,fontSize=12.sp,fontWeight=FontWeight.SemiBold,maxLines=1)
                             Text((if(item.direction=="Sent") tr(language,"Sent","ပို့ပြီး","送信") else tr(language,"Received","လက်ခံရရှိ","受信"))+" • "+sizeText(item.bytes),color=sub,fontSize=10.sp)
+                            Text(java.text.SimpleDateFormat("yyyy-MM-dd  HH:mm", java.util.Locale.getDefault()).format(java.util.Date(item.id)),color=sub,fontSize=9.sp)
+                            Text(tr(language,if(item.success) "Completed successfully" else "Transfer did not complete",if(item.success) "အောင်မြင်စွာပြီးဆုံး" else "လွှဲပြောင်းမှု မပြီးဆုံး",if(item.success) "転送完了" else "転送未完了"),color=if(item.success) mint else Color(0xFFE59A70),fontSize=9.sp)
                         }
                         Text(if(item.success) "✓" else "!",color=if(item.success) mint else Color(0xFFE59A70),fontWeight=FontWeight.Bold)
                     }
