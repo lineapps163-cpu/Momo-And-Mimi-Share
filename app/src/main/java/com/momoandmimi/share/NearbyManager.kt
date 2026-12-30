@@ -217,7 +217,7 @@ class NearbyManager(private val context: Context) {
     fun startAdvertising(deviceName: String) {
         readinessIssue()?.let { status.value = it; return }
         status.value = "Making this phone visible…"
-        val options = AdvertisingOptions.Builder().setStrategy(Strategy.P2P_POINT_TO_POINT).build()
+        val options = AdvertisingOptions.Builder().setStrategy(Strategy.P2P_CLUSTER).build()
         client.startAdvertising(deviceName, SERVICE_ID, lifecycleCallback, options)
             .addOnSuccessListener { status.value = "Visible to nearby Momo And Mimi Share devices" }
             .addOnFailureListener { status.value = "Could not start visibility: ${it.localizedMessage ?: "unknown error"}" }
