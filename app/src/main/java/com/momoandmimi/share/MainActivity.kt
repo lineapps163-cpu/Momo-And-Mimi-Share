@@ -278,6 +278,7 @@ private fun MomoShare(nearby: NearbyManager, onTransferAdBreak:()->Unit, onShare
             }
         }
         pageName = Page.FILES.name
+        if (uris.isNotEmpty()) runNearbyAction("quick")
     }
     MaterialTheme(colorScheme=scheme) {
         Surface(Modifier.fillMaxSize(), color=background) {
@@ -307,7 +308,7 @@ private fun MomoShare(nearby: NearbyManager, onTransferAdBreak:()->Unit, onShare
                         Page.HOME -> HomePage(t,files,nearby.receivedFiles.size,language,foreground,secondary,surface,dark,nearby,
                             { runNearbyAction("advertise") }, { runNearbyAction("discover") }, { runNearbyAction("quick") },
                             { runNearbyAction("qr") }, { runNearbyAction("scan") },
-                            { runNearbyAction("quick"); picker.launch(arrayOf("*/*")) }, { pageName=Page.FILES.name }, { pageName=Page.FILES.name })
+                            { picker.launch(arrayOf("*/*")) }, { pageName=Page.FILES.name }, { pageName=Page.FILES.name })
                         Page.FILES -> FilesPage(t,files,installedApps,kind,language,foreground,secondary,surface,dark,nearby,fileMessage,
                             { selectedKind -> kindName=selectedKind.name; if (selectedKind==Kind.APPS) { scope.launch { fileMessage="Loading installed apps…"; val appList=withContext(Dispatchers.IO) { loadInstalledApps(context) }; installedApps.clear(); installedApps.addAll(appList); files.removeAll { it.appPackage != null }; files.addAll(appList.flatMap { it.parts }); fileMessage="Found ${appList.size} installed apps" } } }, { picker.launch(arrayOf("*/*")) }, requestPhoneScan,
                             { file -> val index=files.indexOfFirst { it.uri==file.uri }; if(index>=0) files[index]=files[index].copy(selected=!files[index].selected) },
