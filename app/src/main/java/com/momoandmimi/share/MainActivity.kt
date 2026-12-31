@@ -1,6 +1,11 @@
 package com.momoandmimi.share
 
 import android.content.ClipData
+import android.app.DownloadManager
+import android.os.Environment
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.Manifest
@@ -62,6 +67,61 @@ import com.google.android.gms.ads.LoadAdError
 import com.google.android.gms.ads.interstitial.InterstitialAd
 import com.google.android.gms.ads.interstitial.InterstitialAdLoadCallback
 import com.google.android.gms.ads.FullScreenContentCallback
+
+
+private data class ReleaseUpdate(val version:String,val notes:String,val apkUrl:String,val fileName:String)
+
+private suspend fun fetchLatestRelease(currentVersion:String): ReleaseUpdate? = withContext(Dispatchers.IO) {
+    val connection = (URL("https://api.github.com/repos/lineapps163-cpu/Momo-And-Mimi-Share/releases/latest").openConnection() as HttpURLConnection)
+    try {
+        connection.requestMethod = "GET"
+        connection.connectTimeout = 12000
+        connection.readTimeout = 12000
+        connection.setRequestProperty("Accept", "application/vnd.github+json")
+        connection.setRequestProperty("X-GitHub-Api-Version", "2022-11-28")
+        if (connection.responseCode !in 200..299) return@withContext null
+        val json = JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
+        val latest = json.optString("tag_name").removePrefix("v").trim()
+        if (latest.isBlank() || compareVersions(latest,currentVersion) <= 0) return@withContext null
+        val assets = json.optJSONArray("assets") ?: return@withContext null
+        var apkUrl = ""
+        var fileName = ""
+        for (index in 0 until assets.length()) {
+            val asset = assets.optJSONObject(index) ?: continue
+            val name = asset.optString("name")
+            if (name.endsWith(".apk", ignoreCase=true)) {
+                apkUrl = asset.optString("browser_download_url")
+                fileName = name
+                break
+            }
+        }
+        if (apkUrl.isBlank()) return@withContext null
+        ReleaseUpdate(latest,json.optString("body"),apkUrl,fileName)
+    } finally { connection.disconnect() }
+}
+
+private fun compareVersions(first:String,second:String):Int {
+    fun parts(value:String)=value.split(".","-","+").map { it.toIntOrNull() ?: 0 }
+    val a=parts(first); val b=parts(second)
+    for(index in 0 until maxOf(a.size,b.size)) {
+        val diff=(a.getOrElse(index){0}).compareTo(b.getOrElse(index){0})
+        if(diff!=0) return diff
+    }
+    return 0
+}
+
+private fun downloadReleaseApk(context:android.content.Context,update:ReleaseUpdate) {
+    val manager=context.getSystemService(DownloadManager::class.java)
+    val request=DownloadManager.Request(Uri.parse(update.apkUrl))
+        .setTitle("Momo And Mimi Share " + update.version)
+        .setDescription("Downloading app update")
+        .setMimeType("application/vnd.android.package-archive")
+        .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+        .setAllowedOverMetered(true)
+        .setAllowedOverRoaming(false)
+        .setDestinationInExternalFilesDir(context,Environment.DIRECTORY_DOWNLOADS,update.fileName)
+    manager.enqueue(request)
+}
 
 private data class ShareFile(val uri: Uri, val name: String, val bytes: Long?, val mime: String?, val selected: Boolean = false, val appPackage: String? = null)
 private data class InstalledApp(val name: String, val packageName: String, val icon: Bitmap?, val parts: List<ShareFile>)
@@ -913,8 +973,32 @@ private fun SettingsPage(t:Labels,language:String,dark:Boolean,fg:Color,sub:Colo
     setLanguage:(String)->Unit,setDark:(Boolean)->Unit) {
     val context = LocalContext.current
     var showPrivacy by remember { mutableStateOf(false) }
+    var latestUpdate by remember { mutableStateOf<ReleaseUpdate?>(null) }
+    var checkingUpdate by remember { mutableStateOf(false) }
+    var updateError by remember { mutableStateOf(false) }
+    var showUpdateDialog by remember { mutableStateOf(false) }
     val versionName = remember {
         runCatching { context.packageManager.getPackageInfo(context.packageName,0).versionName }.getOrNull() ?: "0.5.0"
+    }
+    LaunchedEffect(Unit) {
+        checkingUpdate = true
+        try {
+            latestUpdate = fetchLatestRelease(versionName)
+            if (latestUpdate != null) showUpdateDialog = true
+        } catch (_: Exception) { updateError = true }
+        checkingUpdate = false
+    }
+    fun checkForUpdates() {
+        if (checkingUpdate) return
+        checkingUpdate = true
+        updateError = false
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main).launch {
+            try {
+                latestUpdate = fetchLatestRelease(versionName)
+                if (latestUpdate != null) showUpdateDialog = true
+            } catch (_: Exception) { updateError = true }
+            finally { checkingUpdate = false }
+        }
     }
     fun openWebPage(url:String) {
         runCatching { context.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(url))) }
@@ -982,6 +1066,31 @@ private fun SettingsPage(t:Labels,language:String,dark:Boolean,fg:Color,sub:Colo
             }
         }
 
+
+        Card(colors=CardDefaults.cardColors(containerColor=surface),shape=RoundedCornerShape(22.dp)) {
+            Column(Modifier.fillMaxWidth().padding(18.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
+                Text(tr(language,"APP UPDATES","App Update","アプリの更新"),color=fg,fontWeight=FontWeight.Bold,fontSize=14.sp)
+                Text(
+                    if (checkingUpdate) tr(language,"Checking GitHub for updates…","GitHub မှ Update အသစ် စစ်ဆေးနေသည်…","GitHubで更新を確認中…")
+                    else if (latestUpdate != null) tr(language,"Version " + latestUpdate!!.version + " is available.","Version " + latestUpdate!!.version + " အသစ်ရှိပါပြီ။","バージョン " + latestUpdate!!.version + " を利用できます。")
+                    else if (updateError) tr(language,"Could not check right now. Check your internet connection.","ယခုစစ်ဆေး၍မရပါ။ Internet ချိတ်ဆက်မှုကို စစ်ဆေးပါ။","現在確認できません。ネット接続を確認してください。")
+                    else tr(language,"You are using Version " + versionName + ".","လက်ရှိ Version " + versionName + " ကို အသုံးပြုနေသည်။","現在のバージョン：" + versionName),
+                    color=sub,fontSize=11.sp
+                )
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End) {
+                    OutlinedButton(onClick={checkForUpdates()},enabled=!checkingUpdate) {
+                        Text(if(checkingUpdate) tr(language,"Checking…","စစ်ဆေးနေသည်…","確認中…") else tr(language,"Check for updates","Update စစ်ဆေးရန်","更新を確認"))
+                    }
+                    if(latestUpdate!=null) {
+                        Spacer(Modifier.width(8.dp))
+                        Button(onClick={downloadReleaseApk(context,latestUpdate!!)}) {
+                            Text(tr(language,"Download","Download","ダウンロード"))
+                        }
+                    }
+                }
+            }
+        }
+
         Card(colors=CardDefaults.cardColors(containerColor=surface),shape=RoundedCornerShape(22.dp)) {
             Column(Modifier.padding(18.dp),verticalArrangement=Arrangement.spacedBy(14.dp)) {
                 Text(tr(language,"LEGAL & SUPPORT","မူဝါဒနှင့် အကူအညီ","ポリシーとサポート"),color=fg,fontWeight=FontWeight.Bold,fontSize=14.sp)
@@ -1020,6 +1129,24 @@ private fun SettingsPage(t:Labels,language:String,dark:Boolean,fg:Color,sub:Colo
                 }
             }
         }
+    }
+
+    if(showUpdateDialog && latestUpdate!=null) {
+        val update=latestUpdate!!
+        AlertDialog(
+            onDismissRequest={showUpdateDialog=false},
+            title={Text(tr(language,"New version available","Version အသစ် ရရှိပါပြီ","新しいバージョンがあります"),color=fg,fontWeight=FontWeight.Bold)},
+            text={
+                Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                    Text("Momo And Mimi Share " + update.version,color=fg,fontWeight=FontWeight.SemiBold)
+                    Text(update.notes.ifBlank { tr(language,"Bug fixes and improvements.","အမှားပြင်ဆင်မှုများနှင့် တိုးတက်မှုများ။","不具合修正と改善。") },color=sub,fontSize=12.sp)
+                    Text(tr(language,"Download the APK, then confirm installation in Android.","APK ကို Download လုပ်ပြီး Android မှာ Install လုပ်ရန် အတည်ပြုပါ။","APKをダウンロードし、Androidでインストールを確認してください。"),color=sub,fontSize=11.sp)
+                }
+            },
+            confirmButton={Button(onClick={downloadReleaseApk(context,update);showUpdateDialog=false}){Text(tr(language,"Download update","Update Download","更新をダウンロード"))}},
+            dismissButton={TextButton(onClick={showUpdateDialog=false}){Text(tr(language,"Later","နောက်မှ","後で"))}},
+            containerColor=surface
+        )
     }
     if(showPrivacy) {
         AlertDialog(
