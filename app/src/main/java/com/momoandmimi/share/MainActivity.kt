@@ -18,6 +18,7 @@ import android.provider.OpenableColumns
 import android.provider.MediaStore
 import android.content.ContentUris
 import androidx.activity.ComponentActivity
+import androidx.lifecycle.lifecycleScope
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -135,6 +136,20 @@ class MainActivity : ComponentActivity() {
         nearbyManager = NearbyManager(this)
         MobileAds.initialize(this) { loadInterstitialAd() }
         setContent { MomoShare(nearbyManager, { showInterstitialAd() }) { shareFiles(it) } }
+        lifecycleScope.launch {
+            val installedVersion = runCatching {
+                packageManager.getPackageInfo(packageName,0).versionName ?: "0.0.0"
+            }.getOrDefault("0.0.0")
+            val availableUpdate = runCatching { fetchLatestRelease(installedVersion) }.getOrNull()
+            if (availableUpdate != null && !isFinishing) {
+                android.app.AlertDialog.Builder(this@MainActivity)
+                    .setTitle("Momo And Mimi Share update")
+                    .setMessage("Version " + availableUpdate.version + " is available. Download the APK now?")
+                    .setPositiveButton("Download") { _, _ -> downloadReleaseApk(this@MainActivity,availableUpdate) }
+                    .setNegativeButton("Later",null)
+                    .show()
+            }
+        }
     }
 
     private lateinit var nearbyManager: NearbyManager
