@@ -543,7 +543,31 @@ private fun FilesPage(t:Labels,files:List<ShareFile>,apps:List<InstalledApp>,kin
     } }
     Column(Modifier.padding(horizontal=18.dp),verticalArrangement=Arrangement.spacedBy(13.dp)) {
         Text(t.files,color=fg,fontSize=25.sp,fontWeight=FontWeight.ExtraBold)
-        Text(files.count { it.selected }.toString()+" selected • "+files.size+" files • "+sizeText(files.mapNotNull { it.bytes }.sum()),color=sub,fontSize=12.sp)
+        Card(
+            modifier=Modifier.fillMaxWidth(),
+            colors=CardDefaults.cardColors(containerColor=surface),
+            shape=RoundedCornerShape(18.dp)
+        ) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal=15.dp,vertical=13.dp),
+                verticalAlignment=Alignment.CenterVertically,
+                horizontalArrangement=Arrangement.spacedBy(10.dp)
+            ) {
+                Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)) {
+                    Text(
+                        files.count { it.selected }.toString()+" "+tr(language,"selected","ရွေးထားသည်","選択済み"),
+                        color=fg,fontSize=16.sp,fontWeight=FontWeight.Bold
+                    )
+                    Text(
+                        files.size.toString()+" "+tr(language,"files","ဖိုင်","件")+" • "+sizeText(files.mapNotNull { it.bytes }.sum()),
+                        color=sub,fontSize=10.sp
+                    )
+                }
+                TextButton(onClick=clear,enabled=files.any { it.selected }) {
+                    Text(tr(language,"Clear selection","ရွေးချယ်မှုဖျက်ရန်","選択解除"),color=lilac,fontSize=11.sp)
+                }
+            }
+        }
         Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
             listOf(Kind.ALL to t.all,Kind.IMAGE to t.images,Kind.VIDEO to t.videos,Kind.MUSIC to tr(language,"Music","သီချင်း","音楽"),Kind.DOC to t.docs,Kind.OTHER to t.other,Kind.APPS to t.apps).forEach { (item,title) ->
                 val active=kind==item
@@ -599,7 +623,16 @@ private fun FilesPage(t:Labels,files:List<ShareFile>,apps:List<InstalledApp>,kin
             }
         } else {
             filtered.forEach { file ->
-                Card(modifier=Modifier.clickable { if (file.mime?.startsWith("image/")==true || file.mime?.startsWith("video/")==true || file.mime?.startsWith("audio/")==true || file.name.substringAfterLast(".","").lowercase() in listOf("jpg","jpeg","png","gif","webp","mp4","mkv","mov","3gp","webm","mp3","m4a","aac","wav","ogg","flac","opus","wma")) previewFile=file }, colors=CardDefaults.cardColors(containerColor=surface),shape=RoundedCornerShape(18.dp)) {
+                val canPreview = file.mime?.startsWith("image/")==true || file.mime?.startsWith("video/")==true ||
+                    file.mime?.startsWith("audio/")==true ||
+                    file.name.substringAfterLast(".","").lowercase() in listOf("jpg","jpeg","png","gif","webp","mp4","mkv","mov","3gp","webm","mp3","m4a","aac","wav","ogg","flac","opus","wma")
+                Card(
+                    modifier=Modifier.fillMaxWidth().clickable {
+                        if (canPreview) previewFile=file else toggle(file)
+                    },
+                    colors=CardDefaults.cardColors(containerColor=surface),
+                    shape=RoundedCornerShape(18.dp)
+                ) {
                     Row(Modifier.fillMaxWidth().padding(13.dp),verticalAlignment=Alignment.CenterVertically) {
                         FileThumbnail(file=file, dark=dark, modifier=Modifier.size(58.dp))
                         Column(Modifier.weight(1f).padding(horizontal=11.dp)) {
