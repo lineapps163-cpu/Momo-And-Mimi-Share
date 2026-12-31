@@ -1,33 +1,42 @@
 # Momo And Mimi Share
 
-Android file-sharing app built with Kotlin and Jetpack Compose.
+**Version 0.5.0** · Android · Kotlin · Jetpack Compose
 
-## Included in the current development build (0.4.1)
-- Premium-style Home, Files, Transfers and Settings screens
-- Multi-file picker, MIME filters, file sizes and removal
-- Android Sharesheet as a compatibility fallback
-- English, Myanmar and Japanese UI labels
-- Dark and light appearance
-- Google Nearby Connections discovery and advertising
-- Connection requests with a verification code for manual comparison
-- Nearby payload sender and incoming-file cache
-- Received-file Save As flow through Android's document picker
-- Transfer progress display and live outgoing queue count
-- Improved premium dashboard, device connection panel, and received-file management
-- Localized key device and transfer actions in English, Myanmar, and Japanese
-- Runtime permissions for nearby devices
-- GitHub Actions debug APK workflow
+Momo And Mimi Share is a nearby-device file-sharing app with English, Myanmar and Japanese interfaces.
 
-## Important testing notes
-The nearby send/receive implementation, sequential multi-file queue, and locally persisted received-file list are included in source. The 0.4.0 CI build and real-device testing must still be checked before treating this as production-ready. Test with two Android phones that both have this app installed, compare the verification digits, and only accept a connection when the digits match. Check sending multiple file types and larger files before treating this as production-ready.
+## Current app features
 
-The current transfer screen provides basic progress and a Save As action. Persistent transfer history, reliable pause/resume, QR pairing, group sharing, Windows/web companion, and production hardening remain future work.
+- Momo & Mimi branded Home screen with clear Send and Receive actions
+- Browse and select photos, videos, music, documents and other files
+- Search, file-type filters, supported media previews and multi-file selection
+- Share installed Android apps as APK package parts where Android permits access
+- Google Nearby Connections for nearby discovery and file transfer
+- Connection confirmation with a verification code; compare the code on both phones before accepting
+- QR-based receive and scan-to-connect flow
+- Transfer progress, speed, estimated remaining time and queue status
+- Local transfer history and received-file list
+- Save received files using Android's document picker
+- Dark and light appearance; English, Myanmar and Japanese UI
+- Minimal ad placement, away from file selection and active transfer screens
 
 ## Build
-Requirements: JDK 17, Android SDK 35, Gradle 8.9.
 
-`gradle :app:assembleDebug`
+Requirements: JDK 17, Android SDK 35 and Gradle 8.9.
+
+```bash
+gradle :app:assembleDebug
+```
+
+The debug APK is generated at `app/build/outputs/apk/debug/app-debug.apk`.
 
 Application ID: `com.momoandmimi.share`
 
-Never commit signing keys, passwords, API tokens, or other private credentials.
+## Important testing notes
+
+Nearby discovery, QR pairing and file transfer must be validated on at least two physical Android phones before public release. Confirm that both phones have Bluetooth and Wi-Fi enabled, grant the requested Nearby permissions, compare verification digits, and test small and large files of different types. Test across Android versions and device manufacturers.
+
+Compilation alone does not establish production readiness. Check transfer reliability, interrupted connections, available storage, app-package split handling, Android permission behavior and privacy disclosures before release.
+
+## Privacy and credentials
+
+Never commit signing keys, passwords, API tokens or private credentials. Review AdMob configuration and replace Google test ad unit IDs with approved production IDs only when the app is ready for release.
