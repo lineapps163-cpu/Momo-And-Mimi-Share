@@ -6,6 +6,8 @@ Momo And Mimi Share is a nearby-device file-sharing app with English, Myanmar an
 
 ## Current app features
 
+The latest UI refinement adds clearer transfer status and history filters (All, Sent, Received, Failed), sent/received/failed summary counts, a more structured Settings screen, and an in-app three-step connection guide. The app version displayed in Settings is read from the installed package metadata.
+
 - Momo & Mimi branded Home screen with clear Send and Receive actions
 - Browse and select photos, videos, music, documents and other files
 - Search, file-type filters, supported media previews and multi-file selection
