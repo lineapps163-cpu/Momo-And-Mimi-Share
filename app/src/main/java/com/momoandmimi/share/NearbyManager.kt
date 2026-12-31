@@ -217,7 +217,7 @@ class NearbyManager(private val context: Context) {
     fun startAdvertising(deviceName: String) {
         readinessIssue()?.let { status.value = it; return }
         status.value = "Making this phone visible…"
-        val options = AdvertisingOptions.Builder().setStrategy(Strategy.P2P_POINT_TO_POINT).build()
+        val options = AdvertisingOptions.Builder().setStrategy(Strategy.P2P_CLUSTER).build()
         client.startAdvertising(deviceName, SERVICE_ID, lifecycleCallback, options)
             .addOnSuccessListener { status.value = "Visible to nearby Momo And Mimi Share devices" }
             .addOnFailureListener { status.value = "Could not start visibility: ${it.localizedMessage ?: "unknown error"}" }
@@ -393,17 +393,27 @@ class NearbyManager(private val context: Context) {
                 } ?: error("Unable to read selected file")
                 cached
             }.onSuccess { prepared ->
-                activeCachedFile = prepared
-                activeEndpointId = endpoint
-                val metadata = Payload.fromBytes(item.name.toByteArray(Charsets.UTF_8))
-                activeMetadataPayloadId = metadata.id
-                client.sendPayload(endpoint, metadata)
-                    .addOnFailureListener { failure ->
-                        main.post {
-                            status.value = "Could not send file name: ${failure.localizedMessage ?: "unknown error"}"
-                            finishOutgoingItem()
-                        }
+                // Return to the main thread before publishing transfer state or sending.
+                // If the peer disconnected while the file was being prepared, discard the
+                // temporary copy instead of attempting to send it to a stale endpoint.
+                main.post {
+                    if (!sending || connectedPeer.value != endpoint) {
+                        prepared.delete()
+                        if (sending) finishOutgoingItem()
+                        return@post
                     }
+                    activeCachedFile = prepared
+                    activeEndpointId = endpoint
+                    val metadata = Payload.fromBytes(item.name.toByteArray(Charsets.UTF_8))
+                    activeMetadataPayloadId = metadata.id
+                    client.sendPayload(endpoint, metadata)
+                        .addOnFailureListener { failure ->
+                            main.post {
+                                status.value = "Could not send file name: ${failure.localizedMessage ?: "unknown error"}"
+                                finishOutgoingItem()
+                            }
+                        }
+                }
             }.onFailure { failure ->
                 main.post {
                     status.value = "Could not prepare file: ${failure.localizedMessage ?: "unknown error"}"
@@ -512,6 +522,9 @@ class NearbyManager(private val context: Context) {
     }
 
     private fun finishOutgoingItem() {
+        // Payload callbacks and task failure listeners can race. Finalize each queued
+        // item only once so history and the next queue item are not processed twice.
+        if (!sending) return
         val completedName = transferLabel.value
         val completedBytes = activeCachedFile?.length()
         if (completedName.isNotBlank()) {
@@ -598,6 +611,7 @@ class NearbyManager(private val context: Context) {
         activeCachedFile = null
         activeFilePayloadId = null
         activeMetadataPayloadId = null
+        activeEndpointId = null
         sending = false
         isSending.value = false
         connectedPeer.value = null
