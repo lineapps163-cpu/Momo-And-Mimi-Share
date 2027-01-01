@@ -1,4 +1,4 @@
-name: Android CI
+name: Android CI and Releases
 
 on:
   push:
@@ -7,6 +7,8 @@ on:
       - "redesign/**"
       - "improve/**"
       - "release/**"
+    tags:
+      - "v*"
   pull_request:
     branches:
       - main
@@ -44,8 +46,27 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+      - name: Prepare release version
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="${GITHUB_REF_NAME#v}"
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Release tag must use vMAJOR.MINOR.PATCH, for example v1.0.1"
+            exit 1
+          fi
+          IFS='.' read -r MAJOR MINOR PATCH <<< "$VERSION"
+          VERSION_CODE=$((MAJOR * 1000000 + MINOR * 1000 + PATCH))
+          if (( VERSION_CODE < 1 || VERSION_CODE > 2100000000 )); then
+            echo "::error::Calculated Android versionCode is outside the supported range."
+            exit 1
+          fi
+          echo "APP_VERSION_NAME=$VERSION" >> "$GITHUB_ENV"
+          echo "APP_VERSION_CODE=$VERSION_CODE" >> "$GITHUB_ENV"
+
       - name: Build signed release APK
-        if: github.event_name == 'workflow_dispatch'
+        if: startsWith(github.ref, 'refs/tags/v')
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -62,13 +83,13 @@ jobs:
           echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/momo-mimi-release.jks"
           export ANDROID_KEYSTORE_FILE="$RUNNER_TEMP/momo-mimi-release.jks"
           gradle --no-daemon :app:assembleRelease
+          mkdir -p release-assets
+          cp app/build/outputs/apk/release/*.apk "release-assets/momo-and-mimi-share-v${APP_VERSION_NAME}.apk"
 
-      - name: Upload signed release APK
-        if: github.event_name == 'workflow_dispatch'
-        uses: actions/upload-artifact@v4
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
         with:
-          name: momo-and-mimi-share-v1.0.0-release
-          path: |
-            app/build/outputs/apk/release/*.apk
-          if-no-files-found: error
-          retention-days: 30
+          name: Momo And Mimi Share v${{ env.APP_VERSION_NAME }}
+          generate_release_notes: true
+          files: release-assets/momo-and-mimi-share-v${{ env.APP_VERSION_NAME }}.apk
