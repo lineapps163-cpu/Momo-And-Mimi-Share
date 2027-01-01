@@ -23,8 +23,8 @@ android {
         applicationId = "com.momoandmimi.share"
         minSdk = 24
         targetSdk = 35
-        versionCode = 8
-        versionName = "1.0.0"
+        versionCode = System.getenv("APP_VERSION_CODE")?.toIntOrNull() ?: 8
+        versionName = System.getenv("APP_VERSION_NAME") ?: "1.0.0"
     }
 
     signingConfigs {
