@@ -195,12 +195,12 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private val ink = Color(0xFF0B1020)
-private val panelDark = Color(0xFF151E35)
-private val raised = Color(0xFF263250)
-private val lilac = Color(0xFFB6A5FF)
-private val mint = Color(0xFF75E4C8)
-private val paper = Color(0xFFF7F5FF)
+private val ink = Color(0xFF080D1B)
+private val panelDark = Color(0xFF111A2D)
+private val raised = Color(0xFF202B45)
+private val lilac = Color(0xFF9D8BFF)
+private val mint = Color(0xFF5CE1C1)
+private val paper = Color(0xFFF5F7FF)
 
 private data class Labels(
     val home:String,val files:String,val transfers:String,val settings:String,val greeting:String,
@@ -370,7 +370,7 @@ private fun MomoShare(nearby: NearbyManager, onTransferAdBreak:()->Unit, onShare
                         contentScale=androidx.compose.ui.layout.ContentScale.Fit
                     )
                     Column(Modifier.weight(1f).padding(start=12.dp)) {
-                        Text("Momo And Mimi", color=foreground, fontSize=19.sp, fontWeight=FontWeight.Bold)
+                        Text("Momo And Mimi", color=foreground, fontSize=20.sp, fontWeight=FontWeight.ExtraBold, letterSpacing=(-0.3).sp)
                         Text(t.tagline, color=secondary, fontSize=8.sp, letterSpacing=1.sp)
                     }
                     val isConnected = nearby.connectedPeer.value != null
@@ -441,11 +441,11 @@ private fun MomoShare(nearby: NearbyManager, onTransferAdBreak:()->Unit, onShare
                     }
                 }
                 if (page == Page.SETTINGS) AdMobBanner()
-                NavigationBar(containerColor=surface) {
+                NavigationBar(containerColor=surface, tonalElevation=14.dp,windowInsets=WindowInsets.navigationBars) {
                     listOf(Page.HOME to t.home,Page.FILES to t.files,Page.TRANSFERS to t.transfers,Page.SETTINGS to t.settings).forEach { (destination,title) ->
                         NavigationBarItem(selected=page==destination,onClick={pageName=destination.name},
                             icon={Text(when(destination){Page.HOME->"⌂";Page.FILES->"▦";Page.TRANSFERS->"⇄";Page.SETTINGS->"⚙"},fontSize=20.sp)},
-                            label={Text(title,fontSize=10.sp)})
+                            label={Text(title,fontSize=10.sp,fontWeight=if(page==destination) FontWeight.Bold else FontWeight.Medium)},colors=NavigationBarItemDefaults.colors(selectedIconColor=lilac,selectedTextColor=foreground,indicatorColor=if(dark) Color(0xFF302B4B) else Color(0xFFEAE5FF),unselectedIconColor=secondary,unselectedTextColor=secondary))
                     }
                 }
             }
@@ -457,54 +457,134 @@ private fun MomoShare(nearby: NearbyManager, onTransferAdBreak:()->Unit, onShare
 private fun HomePage(t:Labels,files:List<ShareFile>,receivedCount:Int,language:String,fg:Color,sub:Color,surface:Color,dark:Boolean,
     nearby:NearbyManager,onAdvertise:()->Unit,onDiscover:()->Unit,onQuickConnect:()->Unit,onShowQr:()->Unit,onScanQr:()->Unit,pick:()->Unit,share:()->Unit,openFiles:()->Unit) {
     val connected = nearby.connectedPeer.value != null
+    val selectedCount = files.count { it.selected }
     Column(Modifier.padding(horizontal=18.dp),verticalArrangement=Arrangement.spacedBy(18.dp)) {
-        Box(Modifier.fillMaxWidth().background(
-            Brush.linearGradient(if(dark) listOf(Color(0xFF182A50),Color(0xFF342650),Color(0xFF173D4A)) else listOf(Color(0xFFE7F1FF),Color(0xFFF8E8F4),Color(0xFFE4F8F1))),
-            RoundedCornerShape(30.dp)).padding(horizontal=20.dp,vertical=22.dp)) {
-            Column(horizontalAlignment=Alignment.CenterHorizontally,modifier=Modifier.fillMaxWidth()) {
-                androidx.compose.foundation.Image(painter=painterResource(id=R.drawable.ic_momo_mimi),contentDescription="Momo and Mimi characters",
-                    modifier=Modifier.size(184.dp),contentScale=androidx.compose.ui.layout.ContentScale.Fit)
-                Spacer(Modifier.height(8.dp))
-                Text("Momo & Mimi",color=fg,fontSize=27.sp,fontWeight=FontWeight.ExtraBold)
-                Text(tr(language,"Share with a smile.","အပြုံးလေးနဲ့ မျှဝေလိုက်ပါ။","笑顔でシェアしよう。"),color=sub,fontSize=13.sp,fontWeight=FontWeight.Medium)
-                Spacer(Modifier.height(13.dp))
-                Row(Modifier.background(if(dark) Color(0x553D496C) else Color(0xAAFFFFFF),CircleShape).padding(horizontal=13.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically) {
-                    Box(Modifier.size(7.dp).background(if(connected) mint else Color(0xFFFFC56D),CircleShape))
-                    Spacer(Modifier.width(8.dp))
-                    Text(if(connected) tr(language,"Connected","ချိတ်ဆက်ပြီး","接続済み") else tr(language,"Ready to connect","ချိတ်ဆက်ရန် အသင့်","接続できます"),color=fg,fontSize=11.sp,fontWeight=FontWeight.SemiBold)
+        Box(
+            Modifier.fillMaxWidth()
+                .background(
+                    Brush.linearGradient(
+                        if(dark) listOf(Color(0xFF172747),Color(0xFF29234B),Color(0xFF123A43))
+                        else listOf(Color(0xFFE4EEFF),Color(0xFFF0E9FF),Color(0xFFE3F8F2))
+                    ),
+                    RoundedCornerShape(30.dp)
+                )
+                .padding(20.dp)
+        ) {
+            Column(Modifier.fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally) {
+                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("MOMO  &  MIMI",color=if(dark) Color(0xFFC8C0FF) else Color(0xFF6555B6),
+                            fontSize=10.sp,fontWeight=FontWeight.ExtraBold,letterSpacing=2.sp)
+                        Spacer(Modifier.height(5.dp))
+                        Text(tr(language,"Share beautifully.","လှပစွာ မျှဝေလိုက်ပါ။","もっと素敵にシェア。"),
+                            color=fg,fontSize=23.sp,fontWeight=FontWeight.ExtraBold,letterSpacing=(-0.5).sp)
+                        Text(tr(language,"Fast. Private. Effortless.","မြန်ဆန်၊ လုံခြုံ၊ လွယ်ကူ။","速く、安全、かんたん。"),
+                            color=sub,fontSize=11.sp,fontWeight=FontWeight.Medium)
+                    }
+                    androidx.compose.foundation.Image(
+                        painter=painterResource(id=R.drawable.ic_momo_mimi),
+                        contentDescription="Momo and Mimi",
+                        modifier=Modifier.size(104.dp),
+                        contentScale=androidx.compose.ui.layout.ContentScale.Fit
+                    )
+                }
+                Spacer(Modifier.height(16.dp))
+                Row(
+                    Modifier.fillMaxWidth().background(if(dark) Color(0x443B4569) else Color(0xAAFFFFFF),RoundedCornerShape(16.dp))
+                        .padding(horizontal=13.dp,vertical=11.dp),
+                    verticalAlignment=Alignment.CenterVertically
+                ) {
+                    Box(Modifier.size(9.dp).background(if(connected) mint else Color(0xFFFFC56D),CircleShape))
+                    Column(Modifier.weight(1f).padding(start=10.dp)) {
+                        Text(if(connected) tr(language,"Device connected","ဖုန်းချိတ်ဆက်ပြီး","接続済み")
+                            else tr(language,"Ready to connect","ချိတ်ဆက်ရန် အသင့်","接続できます"),
+                            color=fg,fontSize=12.sp,fontWeight=FontWeight.Bold)
+                        Text(if(connected) tr(language,"You can start sharing files.","ဖိုင်များ စတင်မျှဝေနိုင်ပါပြီ။","ファイルを共有できます。")
+                            else tr(language,"Connect nearby phones to share files.","ဖိုင်မျှဝေရန် အနီးအနားဖုန်းကို ချိတ်ဆက်ပါ။","近くの端末と接続して共有します。"),
+                            color=sub,fontSize=10.sp)
+                    }
+                    Text(if(connected) "ONLINE" else "READY",color=if(connected) mint else Color(0xFFFFC56D),
+                        fontSize=9.sp,fontWeight=FontWeight.ExtraBold,letterSpacing=0.7.sp)
                 }
             }
         }
-        Text(tr(language,"What would you like to do?","ဘာလုပ်ချင်ပါသလဲ။","何をしますか？"),color=fg,fontSize=18.sp,fontWeight=FontWeight.Bold)
+        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(tr(language,"Start sharing","မျှဝေမှု စတင်ပါ","共有を始める"),color=fg,fontSize=19.sp,fontWeight=FontWeight.ExtraBold)
+                Text(tr(language,"Choose what you want to do","လုပ်ဆောင်လိုတာကို ရွေးချယ်ပါ","操作を選択してください"),color=sub,fontSize=11.sp)
+            }
+            Text("2 ACTIONS",color=sub,fontSize=9.sp,fontWeight=FontWeight.Bold,letterSpacing=1.sp)
+        }
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(12.dp)) {
-            Button(onClick=pick,modifier=Modifier.weight(1f).height(112.dp),shape=RoundedCornerShape(22.dp),colors=ButtonDefaults.buttonColors(containerColor=Color(0xFF8FCBFF))) {
-                Column(horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(7.dp)) {
-                    Text("↑",fontSize=28.sp,color=Color(0xFF10213D),fontWeight=FontWeight.Bold)
-                    Text(tr(language,"Send files","ဖိုင်ပို့မည်","ファイルを送信"),color=Color(0xFF10213D),fontWeight=FontWeight.Bold,fontSize=13.sp)
+            PremiumActionTile(
+                modifier=Modifier.weight(1f),title=tr(language,"Send files","ဖိုင်ပို့ရန်","ファイルを送信"),
+                subtitle=tr(language,"Choose & share","ရွေးချယ်ပြီးပို့ရန်","選んで共有"),
+                symbol="↑",tint=Color(0xFF8CCBFF),dark=dark,onClick=pick
+            )
+            PremiumActionTile(
+                modifier=Modifier.weight(1f),title=tr(language,"Receive files","ဖိုင်လက်ခံရန်","ファイルを受信"),
+                subtitle=tr(language,"Be discoverable","လက်ခံရန် အသင့်","受信待機"),
+                symbol="↓",tint=Color(0xFFFFA9D2),dark=dark,onClick=onAdvertise
+            )
+        }
+        Card(
+            modifier=Modifier.fillMaxWidth().clickable { openFiles() },
+            colors=CardDefaults.cardColors(containerColor=surface),
+            shape=RoundedCornerShape(22.dp),
+            elevation=CardDefaults.cardElevation(defaultElevation=1.dp)
+        ) {
+            Row(Modifier.fillMaxWidth().padding(16.dp),verticalAlignment=Alignment.CenterVertically) {
+                Box(Modifier.size(48.dp).background(if(dark) Color(0xFF292747) else Color(0xFFECE8FF),RoundedCornerShape(16.dp)),
+                    contentAlignment=Alignment.Center) {
+                    Text("▦",color=lilac,fontSize=24.sp,fontWeight=FontWeight.Bold)
                 }
-            }
-            Button(onClick=onAdvertise,modifier=Modifier.weight(1f).height(112.dp),shape=RoundedCornerShape(22.dp),colors=ButtonDefaults.buttonColors(containerColor=Color(0xFFFFA8D4))) {
-                Column(horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(7.dp)) {
-                    Text("↓",fontSize=28.sp,color=Color(0xFF35162A),fontWeight=FontWeight.Bold)
-                    Text(tr(language,"Receive files","ဖိုင်လက်ခံမည်","ファイルを受信"),color=Color(0xFF35162A),fontWeight=FontWeight.Bold,fontSize=13.sp)
+                Column(Modifier.weight(1f).padding(start=13.dp),verticalArrangement=Arrangement.spacedBy(3.dp)) {
+                    Text(tr(language,"Your file library","သင့်ဖိုင်များ","ファイルライブラリ"),color=fg,fontWeight=FontWeight.Bold,fontSize=13.sp)
+                    Text("${files.size} ${tr(language,"available","ဖိုင်","件")}  •  $receivedCount ${tr(language,"received","လက်ခံပြီး","受信済み")}",
+                        color=sub,fontSize=10.sp)
                 }
+                Text("›",color=lilac,fontSize=28.sp,fontWeight=FontWeight.Light)
             }
         }
-        Card(colors=CardDefaults.cardColors(containerColor=surface),shape=RoundedCornerShape(20.dp)) {
-            Row(Modifier.fillMaxWidth().clickable { openFiles() }.padding(16.dp),verticalAlignment=Alignment.CenterVertically) {
-                Box(Modifier.size(42.dp).background(if(dark) raised else Color(0xFFE9E5FA),RoundedCornerShape(13.dp)),contentAlignment=Alignment.Center) { Text("▦",color=lilac,fontSize=22.sp) }
-                Column(Modifier.weight(1f).padding(start=12.dp)) {
-                    Text(tr(language,"Your files","သင့်ဖိုင်များ","ファイル"),color=fg,fontWeight=FontWeight.Bold,fontSize=13.sp)
-                    Text("${files.size} ${tr(language,"available","ဖိုင်","件")}  •  $receivedCount ${tr(language,"received","လက်ခံပြီး","受信済み")}",color=sub,fontSize=11.sp)
-                }
-                Text("›",color=sub,fontSize=25.sp)
+        OutlinedButton(
+            onClick=onQuickConnect,
+            modifier=Modifier.fillMaxWidth().height(54.dp),
+            shape=RoundedCornerShape(17.dp),
+            border=androidx.compose.foundation.BorderStroke(1.dp,if(dark) Color(0xFF514A79) else Color(0xFFD8D0FA)),
+            colors=ButtonDefaults.outlinedButtonColors(contentColor=fg)
+        ) {
+            Text("⌁",fontSize=20.sp,color=mint)
+            Spacer(Modifier.width(9.dp))
+            Text(tr(language,"Find nearby devices","အနီးအနားဖုန်းများ ရှာရန်","近くの端末を検索"),fontWeight=FontWeight.Bold,fontSize=12.sp)
+        }
+        if(selectedCount>0) {
+            Button(onClick=share,modifier=Modifier.fillMaxWidth().height(54.dp),
+                colors=ButtonDefaults.buttonColors(containerColor=lilac,contentColor=ink),shape=RoundedCornerShape(17.dp)) {
+                Text(tr(language,"Send $selectedCount selected files","ရွေးထားသောဖိုင် $selectedCount ခု ပို့ရန်","選択した$selectedCount件を送信"),
+                    fontWeight=FontWeight.ExtraBold,fontSize=12.sp)
             }
         }
-        OutlinedButton(onClick=onQuickConnect,modifier=Modifier.fillMaxWidth().height(48.dp),shape=RoundedCornerShape(15.dp)) {
-            Text(tr(language,"Find nearby devices","အနီးအနားဖုန်းများ ရှာရန်","近くの端末を検索"),color=fg,fontWeight=FontWeight.SemiBold)
-        }
-        if(files.any { it.selected }) Button(onClick=share,modifier=Modifier.fillMaxWidth(),colors=ButtonDefaults.buttonColors(containerColor=lilac),shape=RoundedCornerShape(15.dp)) {
-            Text(tr(language,"Send selected files","ရွေးထားသောဖိုင်များ ပို့ရန်","選択したファイルを送信"),color=ink,fontWeight=FontWeight.Bold)
+    }
+}
+
+@Composable
+private fun PremiumActionTile(
+    modifier:Modifier,title:String,subtitle:String,symbol:String,tint:Color,dark:Boolean,onClick:()->Unit
+) {
+    Card(
+        modifier=modifier.height(132.dp).clickable(onClick=onClick),
+        shape=RoundedCornerShape(23.dp),
+        colors=CardDefaults.cardColors(containerColor=if(dark) Color(0xFF151F34) else Color.White),
+        elevation=CardDefaults.cardElevation(defaultElevation=2.dp)
+    ) {
+        Column(Modifier.fillMaxSize().padding(14.dp),verticalArrangement=Arrangement.SpaceBetween) {
+            Box(Modifier.size(42.dp).background(tint.copy(alpha=0.18f),RoundedCornerShape(14.dp)),contentAlignment=Alignment.Center) {
+                Text(symbol,color=tint,fontSize=26.sp,fontWeight=FontWeight.ExtraBold)
+            }
+            Column(verticalArrangement=Arrangement.spacedBy(2.dp)) {
+                Text(title,color=if(dark) paper else Color(0xFF172039),fontSize=13.sp,fontWeight=FontWeight.ExtraBold)
+                Text(subtitle,color=if(dark) Color(0xFFAAB4CE) else Color(0xFF66718A),fontSize=10.sp)
+            }
         }
     }
 }
@@ -547,7 +627,7 @@ private fun MomoMimiSplash(dark:Boolean) {
                 androidx.compose.foundation.Image(
                     painter=painterResource(id=R.drawable.ic_momo_mimi),
                     contentDescription="Momo and Mimi",
-                    modifier=Modifier.size(184.dp),
+                    modifier=Modifier.size(144.dp),
                     contentScale=androidx.compose.ui.layout.ContentScale.Fit
                 )
             }
@@ -611,12 +691,13 @@ private fun FilesPage(t:Labels,files:List<ShareFile>,apps:List<InstalledApp>,kin
         Kind.OTHER -> f.mime?.startsWith("image/")!=true && f.mime?.startsWith("video/")!=true && f.mime!="application/pdf" && !f.name.endsWith(".apk", true)
         Kind.APPS -> f.name.endsWith(".apk", true)
     } }
-    Column(Modifier.padding(horizontal=18.dp),verticalArrangement=Arrangement.spacedBy(13.dp)) {
+    Column(Modifier.padding(horizontal=18.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
         Text(t.files,color=fg,fontSize=25.sp,fontWeight=FontWeight.ExtraBold)
         Card(
             modifier=Modifier.fillMaxWidth(),
             colors=CardDefaults.cardColors(containerColor=surface),
-            shape=RoundedCornerShape(18.dp)
+            shape=RoundedCornerShape(22.dp),
+            elevation=CardDefaults.cardElevation(defaultElevation=1.dp)
         ) {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal=15.dp,vertical=13.dp),
@@ -647,20 +728,21 @@ private fun FilesPage(t:Labels,files:List<ShareFile>,apps:List<InstalledApp>,kin
             }
         }
         OutlinedTextField(value=search,onValueChange={search=it},modifier=Modifier.fillMaxWidth(),
-            placeholder={Text(tr(language,"Search files on this phone","ဖိုင်အမည်ဖြင့် ရှာရန်","ファイル名で検索"))},
-            singleLine=true,shape=RoundedCornerShape(15.dp))
+            placeholder={Text(tr(language,"Search files on this phone","ဖိုင်အမည်ဖြင့် ရှာရန်","ファイル名で検索"),fontSize=12.sp)},
+            leadingIcon={Text("⌕",fontSize=22.sp,color=sub)},singleLine=true,shape=RoundedCornerShape(17.dp),
+            colors=OutlinedTextFieldDefaults.colors(focusedBorderColor=lilac,unfocusedBorderColor=if(dark) Color(0xFF34415D) else Color(0xFFD9DDED),cursorColor=lilac))
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-            Button(onClick=scan,modifier=Modifier.weight(1f),colors=ButtonDefaults.buttonColors(containerColor=lilac)) {
+            Button(onClick=scan,modifier=Modifier.weight(1f).height(50.dp),shape=RoundedCornerShape(15.dp),colors=ButtonDefaults.buttonColors(containerColor=lilac)) {
                 Text(tr(language,"Scan phone","ဖုန်းထဲမှရှာရန်","端末をスキャン"),color=ink,fontWeight=FontWeight.Bold,fontSize=11.sp)
             }
-            OutlinedButton(onClick=pick,modifier=Modifier.weight(1f)) {
+            OutlinedButton(onClick=pick,modifier=Modifier.weight(1f).height(50.dp),shape=RoundedCornerShape(15.dp)) {
                 Text(tr(language,"Browse storage","ဖိုင်ရွေးရန်","ストレージ参照"),color=fg,fontSize=11.sp)
             }
         }
         if(fileMessage.isNotBlank()) Text(fileMessage,color=sub,fontSize=11.sp)
         if (kind == Kind.APPS) {
             if (apps.isEmpty()) {
-                Card(colors=CardDefaults.cardColors(containerColor=surface),shape=RoundedCornerShape(22.dp)) {
+                Card(colors=CardDefaults.cardColors(containerColor=surface),shape=RoundedCornerShape(24.dp),elevation=CardDefaults.cardElevation(defaultElevation=1.dp)) {
                     Column(Modifier.fillMaxWidth().padding(24.dp),horizontalAlignment=Alignment.CenterHorizontally) {
                         Text("No installed apps found",color=fg,fontWeight=FontWeight.Bold)
                         Text(fileMessage.ifBlank { "Tap Apps again to scan this phone." },color=sub,fontSize=11.sp)
@@ -686,7 +768,7 @@ private fun FilesPage(t:Labels,files:List<ShareFile>,apps:List<InstalledApp>,kin
                 }
             }
         } else if(filtered.isEmpty()) {
-            Card(colors=CardDefaults.cardColors(containerColor=surface),shape=RoundedCornerShape(22.dp)) {
+            Card(colors=CardDefaults.cardColors(containerColor=surface),shape=RoundedCornerShape(24.dp),elevation=CardDefaults.cardElevation(defaultElevation=1.dp)) {
                 Column(Modifier.fillMaxWidth().padding(28.dp),horizontalAlignment=Alignment.CenterHorizontally) {
                     Text("▤",color=lilac,fontSize=38.sp); Text(t.empty,color=fg,fontWeight=FontWeight.Bold); Text(t.description,color=sub,fontSize=12.sp)
                 }
@@ -701,13 +783,14 @@ private fun FilesPage(t:Labels,files:List<ShareFile>,apps:List<InstalledApp>,kin
                         if (canPreview) previewFile=file else toggle(file)
                     },
                     colors=CardDefaults.cardColors(containerColor=surface),
-                    shape=RoundedCornerShape(18.dp)
+                    shape=RoundedCornerShape(20.dp),
+                    elevation=CardDefaults.cardElevation(defaultElevation=1.dp)
                 ) {
-                    Row(Modifier.fillMaxWidth().padding(13.dp),verticalAlignment=Alignment.CenterVertically) {
-                        FileThumbnail(file=file, dark=dark, modifier=Modifier.size(58.dp))
+                    Row(Modifier.fillMaxWidth().padding(14.dp),verticalAlignment=Alignment.CenterVertically) {
+                        FileThumbnail(file=file, dark=dark, modifier=Modifier.size(62.dp))
                         Column(Modifier.weight(1f).padding(horizontal=11.dp)) {
-                            Text(file.name,color=fg,fontSize=12.sp,fontWeight=FontWeight.SemiBold,maxLines=2)
-                            Text(sizeText(file.bytes),color=sub,fontSize=10.sp)
+                            Text(file.name,color=fg,fontSize=12.sp,fontWeight=FontWeight.Bold,maxLines=2)
+                            Text(sizeText(file.bytes),color=sub,fontSize=10.sp,fontWeight=FontWeight.Medium)
                         }
                         Checkbox(checked=file.selected,onCheckedChange={ toggle(file) })
                         Text("×",color=sub,fontSize=22.sp,modifier=Modifier.clickable { remove(file) }.padding(6.dp))
@@ -820,12 +903,12 @@ private fun TransfersPage(
     val receivedCount = history.count { it.direction == "Received" }
     val failedCount = history.count { !it.success }
 
-    Column(Modifier.padding(horizontal=18.dp),verticalArrangement=Arrangement.spacedBy(14.dp)) {
+    Column(Modifier.padding(horizontal=18.dp),verticalArrangement=Arrangement.spacedBy(17.dp)) {
         Text(t.transfers,color=fg,fontSize=25.sp,fontWeight=FontWeight.ExtraBold)
         Text(tr(language,"DEVICE CONNECTION","ဖုန်းချိတ်ဆက်မှု","端末接続"),color=sub,fontSize=10.sp,fontWeight=FontWeight.Bold,letterSpacing=1.sp)
         NearbyPanel(nearby,language,fg,sub,surface,onAdvertise,onDiscover,onQuickConnect,onShowQr,onScanQr)
 
-        Card(colors=CardDefaults.cardColors(containerColor=surface),shape=RoundedCornerShape(24.dp)) {
+        Card(colors=CardDefaults.cardColors(containerColor=surface),shape=RoundedCornerShape(24.dp),elevation=CardDefaults.cardElevation(defaultElevation=1.dp)) {
             Column(Modifier.fillMaxWidth().padding(18.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
                 Row(verticalAlignment=Alignment.CenterVertically) {
                     Box(Modifier.size(38.dp).background(if(nearby.isSending.value) Color(0x3348CFAE) else if(fg==paper) raised else Color(0xFFEAE7FA),CircleShape),contentAlignment=Alignment.Center) {
@@ -891,7 +974,7 @@ private fun TransfersPage(
                 Triple(tr(language,"Received","လက်ခံ","受信"),receivedCount.toString(),mint),
                 Triple(tr(language,"Failed","မအောင်မြင်","失敗"),failedCount.toString(),Color(0xFFE59A70))
             ).forEach { (label,value,tint) ->
-                Card(modifier=Modifier.weight(1f),colors=CardDefaults.cardColors(containerColor=surface),shape=RoundedCornerShape(16.dp)) {
+                Card(modifier=Modifier.weight(1f),colors=CardDefaults.cardColors(containerColor=surface),shape=RoundedCornerShape(18.dp)) {
                     Column(Modifier.padding(12.dp)) {
                         Text(value,color=tint,fontSize=20.sp,fontWeight=FontWeight.ExtraBold)
                         Text(label,color=sub,fontSize=10.sp,fontWeight=FontWeight.SemiBold)
@@ -900,7 +983,7 @@ private fun TransfersPage(
             }
         }
         if (filteredHistory.isEmpty()) {
-            Card(colors=CardDefaults.cardColors(containerColor=surface),shape=RoundedCornerShape(20.dp)) {
+            Card(colors=CardDefaults.cardColors(containerColor=surface),shape=RoundedCornerShape(22.dp),elevation=CardDefaults.cardElevation(defaultElevation=2.dp)) {
                 Column(Modifier.fillMaxWidth().padding(25.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(7.dp)) {
                     Text("⇄",color=lilac,fontSize=38.sp)
                     Text(
@@ -913,7 +996,7 @@ private fun TransfersPage(
             }
         } else {
             filteredHistory.forEach { item ->
-                Card(colors=CardDefaults.cardColors(containerColor=surface),shape=RoundedCornerShape(16.dp)) {
+                Card(colors=CardDefaults.cardColors(containerColor=surface),shape=RoundedCornerShape(20.dp),elevation=CardDefaults.cardElevation(defaultElevation=1.dp)) {
                     Row(Modifier.fillMaxWidth().padding(13.dp),verticalAlignment=Alignment.CenterVertically) {
                         Box(Modifier.size(38.dp).background(if(item.success) Color(0x333DBD9B) else Color(0x33E59A70),CircleShape),contentAlignment=Alignment.Center) {
                             Text(if(item.direction=="Sent") "↗" else "↙",color=if(item.success) mint else Color(0xFFE59A70),fontSize=20.sp,fontWeight=FontWeight.Bold)
@@ -934,12 +1017,12 @@ private fun TransfersPage(
 
         Text(tr(language,"RECEIVED FILES","လက်ခံရရှိသောဖိုင်များ","受信ファイル"),color=fg,fontWeight=FontWeight.Bold,fontSize=14.sp)
         if (nearby.receivedFiles.isEmpty()) {
-            Card(colors=CardDefaults.cardColors(containerColor=surface),shape=RoundedCornerShape(18.dp)) {
+            Card(colors=CardDefaults.cardColors(containerColor=surface),shape=RoundedCornerShape(20.dp),elevation=CardDefaults.cardElevation(defaultElevation=1.dp)) {
                 Text(tr(language,"Files received on this phone will be listed here.","ဒီဖုန်းမှာ လက်ခံရရှိတဲ့ဖိုင်တွေ ဒီမှာပေါ်လာပါမယ်။","この端末で受信したファイルがここに表示されます。"),color=sub,fontSize=11.sp,modifier=Modifier.padding(18.dp))
             }
         } else {
             nearby.receivedFiles.forEach { received ->
-                Card(colors=CardDefaults.cardColors(containerColor=surface),shape=RoundedCornerShape(18.dp)) {
+                Card(colors=CardDefaults.cardColors(containerColor=surface),shape=RoundedCornerShape(20.dp),elevation=CardDefaults.cardElevation(defaultElevation=1.dp)) {
                     Row(Modifier.fillMaxWidth().padding(13.dp),verticalAlignment=Alignment.CenterVertically) {
                         Box(Modifier.size(42.dp).background(if(fg==paper) raised else Color(0xFFEAE7FA),RoundedCornerShape(12.dp)),contentAlignment=Alignment.Center) {
                             Text(fileGlyph(android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(received.name.substringAfterLast(".","").lowercase())),color=lilac,fontSize=19.sp)
@@ -1019,12 +1102,12 @@ private fun SettingsPage(t:Labels,language:String,dark:Boolean,fg:Color,sub:Colo
         runCatching { context.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(url))) }
             .onFailure { android.widget.Toast.makeText(context,"No app can open this link.",android.widget.Toast.LENGTH_SHORT).show() }
     }
-    Column(Modifier.padding(horizontal=18.dp),verticalArrangement=Arrangement.spacedBy(14.dp)) {
-        Text(t.settings,color=fg,fontSize=25.sp,fontWeight=FontWeight.ExtraBold)
+    Column(Modifier.padding(horizontal=18.dp),verticalArrangement=Arrangement.spacedBy(17.dp)) {
+        Text(t.settings,color=fg,fontSize=27.sp,fontWeight=FontWeight.ExtraBold,letterSpacing=(-0.5).sp)
         Text(tr(language,"PERSONALIZE YOUR APP","သင့် App ကို စိတ်ကြိုက်ပြင်ဆင်ပါ","アプリをカスタマイズ"),color=sub,fontSize=10.sp,fontWeight=FontWeight.Bold,letterSpacing=1.sp)
 
-        Card(colors=CardDefaults.cardColors(containerColor=surface),shape=RoundedCornerShape(22.dp)) {
-            Column(Modifier.fillMaxWidth().padding(18.dp),verticalArrangement=Arrangement.spacedBy(13.dp)) {
+        Card(colors=CardDefaults.cardColors(containerColor=surface),shape=RoundedCornerShape(24.dp),elevation=CardDefaults.cardElevation(defaultElevation=1.dp)) {
+            Column(Modifier.fillMaxWidth().padding(20.dp),verticalArrangement=Arrangement.spacedBy(14.dp)) {
                 Row(verticalAlignment=Alignment.CenterVertically) {
                     Box(Modifier.size(38.dp).background(if(dark) raised else Color(0xFFEAE7FA),RoundedCornerShape(12.dp)),contentAlignment=Alignment.Center) {
                         Text("文",color=lilac,fontWeight=FontWeight.Bold,fontSize=17.sp)
@@ -1046,8 +1129,8 @@ private fun SettingsPage(t:Labels,language:String,dark:Boolean,fg:Color,sub:Colo
             }
         }
 
-        Card(colors=CardDefaults.cardColors(containerColor=surface),shape=RoundedCornerShape(22.dp)) {
-            Row(Modifier.fillMaxWidth().padding(18.dp),verticalAlignment=Alignment.CenterVertically) {
+        Card(colors=CardDefaults.cardColors(containerColor=surface),shape=RoundedCornerShape(24.dp),elevation=CardDefaults.cardElevation(defaultElevation=1.dp)) {
+            Row(Modifier.fillMaxWidth().padding(20.dp),verticalAlignment=Alignment.CenterVertically) {
                 Box(Modifier.size(38.dp).background(if(dark) raised else Color(0xFFEAE7FA),RoundedCornerShape(12.dp)),contentAlignment=Alignment.Center) {
                     Text(if(dark) "☾" else "☀",color=lilac,fontSize=20.sp)
                 }
@@ -1056,11 +1139,11 @@ private fun SettingsPage(t:Labels,language:String,dark:Boolean,fg:Color,sub:Colo
                     Text(tr(language,"Switch between dark and light appearance.","အမှောင်နဲ့ အလင်း အသွင်အပြင်ကို ပြောင်းပါ။","ダークとライトの表示を切り替えます。"),color=sub,fontSize=10.sp)
                     Text(if(dark) t.dark else t.light,color=if(dark) mint else Color(0xFF168C77),fontSize=10.sp,fontWeight=FontWeight.Bold)
                 }
-                Switch(checked=dark,onCheckedChange=setDark)
+                Switch(checked=dark,onCheckedChange=setDark,colors=SwitchDefaults.colors(checkedThumbColor=Color(0xFF17152B),checkedTrackColor=lilac,checkedBorderColor=lilac,uncheckedThumbColor=Color(0xFF66718A),uncheckedTrackColor=Color(0xFFE1E5EF)))
             }
         }
 
-        Card(colors=CardDefaults.cardColors(containerColor=surface),shape=RoundedCornerShape(22.dp)) {
+        Card(colors=CardDefaults.cardColors(containerColor=surface),shape=RoundedCornerShape(24.dp),elevation=CardDefaults.cardElevation(defaultElevation=1.dp)) {
             Column(Modifier.padding(18.dp),verticalArrangement=Arrangement.spacedBy(14.dp)) {
                 Text(tr(language,"HOW TO SHARE","ဖိုင်မျှဝေနည်း","共有方法"),color=fg,fontWeight=FontWeight.Bold,fontSize=14.sp)
                 listOf(
@@ -1082,7 +1165,7 @@ private fun SettingsPage(t:Labels,language:String,dark:Boolean,fg:Color,sub:Colo
         }
 
 
-        Card(colors=CardDefaults.cardColors(containerColor=surface),shape=RoundedCornerShape(22.dp)) {
+        Card(colors=CardDefaults.cardColors(containerColor=surface),shape=RoundedCornerShape(24.dp),elevation=CardDefaults.cardElevation(defaultElevation=1.dp)) {
             Column(Modifier.fillMaxWidth().padding(18.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
                 Text(tr(language,"APP UPDATES","App Update","アプリの更新"),color=fg,fontWeight=FontWeight.Bold,fontSize=14.sp)
                 Text(
@@ -1106,7 +1189,7 @@ private fun SettingsPage(t:Labels,language:String,dark:Boolean,fg:Color,sub:Colo
             }
         }
 
-        Card(colors=CardDefaults.cardColors(containerColor=surface),shape=RoundedCornerShape(22.dp)) {
+        Card(colors=CardDefaults.cardColors(containerColor=surface),shape=RoundedCornerShape(24.dp),elevation=CardDefaults.cardElevation(defaultElevation=1.dp)) {
             Column(Modifier.padding(18.dp),verticalArrangement=Arrangement.spacedBy(14.dp)) {
                 Text(tr(language,"LEGAL & SUPPORT","မူဝါဒနှင့် အကူအညီ","ポリシーとサポート"),color=fg,fontWeight=FontWeight.Bold,fontSize=14.sp)
                 Row(Modifier.fillMaxWidth().clickable { showPrivacy=true },verticalAlignment=Alignment.CenterVertically) {
@@ -1134,7 +1217,7 @@ private fun SettingsPage(t:Labels,language:String,dark:Boolean,fg:Color,sub:Colo
             }
         }
 
-        Card(colors=CardDefaults.cardColors(containerColor=surface),shape=RoundedCornerShape(22.dp)) {
+        Card(colors=CardDefaults.cardColors(containerColor=surface),shape=RoundedCornerShape(24.dp),elevation=CardDefaults.cardElevation(defaultElevation=1.dp)) {
             Row(Modifier.fillMaxWidth().padding(17.dp),verticalAlignment=Alignment.CenterVertically) {
                 androidx.compose.foundation.Image(painter=painterResource(id=R.drawable.ic_momo_mimi),contentDescription="Momo and Mimi",modifier=Modifier.size(55.dp))
                 Column(Modifier.weight(1f).padding(start=12.dp)) {
@@ -1344,13 +1427,13 @@ private fun NearbyPanel(
     onShowQr: () -> Unit, onScanQr: () -> Unit
 ) {
     val request = nearby.pendingRequest.value
-    Card(colors = CardDefaults.cardColors(containerColor = surface), shape = RoundedCornerShape(22.dp)) {
+    Card(colors = CardDefaults.cardColors(containerColor = surface), shape = RoundedCornerShape(24.dp), elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)) {
         Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(tr(language,"Connect two phones","ဖုန်းနှစ်လုံး ချိတ်ဆက်ရန်","2台の端末を接続"),
                 color = fg, fontSize = 18.sp, fontWeight = FontWeight.Bold)
             Text(nearby.status.value, color = sub, fontSize = 12.sp)
             Button(onClick = onQuickConnect, modifier = Modifier.fillMaxWidth().height(56.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = mint), shape = RoundedCornerShape(16.dp)) {
+                colors = ButtonDefaults.buttonColors(containerColor = mint), shape = RoundedCornerShape(18.dp)) {
                 Text(tr(language,"FIND NEARBY PHONES","အနီးအနားဖုန်းများ ရှာရန်","近くの端末を検索"),
                     color = ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
             }
@@ -1370,12 +1453,12 @@ private fun NearbyPanel(
                     color = sub, fontSize = 11.sp)
             }
             Button(onClick = onShowQr, modifier = Modifier.fillMaxWidth().height(56.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = lilac), shape = RoundedCornerShape(16.dp)) {
+                colors = ButtonDefaults.buttonColors(containerColor = lilac), shape = RoundedCornerShape(18.dp)) {
                 Text(tr(language,"RECEIVE  •  Show my QR","လက်ခံမည်  •  QR ပြရန်","受信 • QRを表示"),
                     color = ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
             }
             Button(onClick = onScanQr, modifier = Modifier.fillMaxWidth().height(56.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = mint), shape = RoundedCornerShape(16.dp)) {
+                colors = ButtonDefaults.buttonColors(containerColor = mint), shape = RoundedCornerShape(18.dp)) {
                 Text(tr(language,"SEND  •  Scan QR","ပို့မည်  •  QR ဖတ်ရန်","送信 • QRをスキャン"),
                     color = ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
             }
