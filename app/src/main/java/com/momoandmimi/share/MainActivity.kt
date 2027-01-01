@@ -12,6 +12,10 @@ import android.Manifest
 import android.os.Build
 import android.net.Uri
 import android.os.Bundle
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
 import android.graphics.Bitmap
 import android.util.Size
 import android.provider.OpenableColumns
@@ -125,7 +129,7 @@ private fun downloadReleaseApk(context:android.content.Context,update:ReleaseUpd
 
 private data class ShareFile(val uri: Uri, val name: String, val bytes: Long?, val mime: String?, val selected: Boolean = false, val appPackage: String? = null)
 private data class InstalledApp(val name: String, val packageName: String, val icon: Bitmap?, val parts: List<ShareFile>)
-private enum class Page { HOME, FILES, TRANSFERS, SETTINGS }
+private enum class Page { HOME, FILES, TRANSFERS, SETTINGS, SHAKE }
 private enum class Kind { ALL, IMAGE, VIDEO, MUSIC, DOC, OTHER, APPS }
 
 class MainActivity : ComponentActivity() {
@@ -385,7 +389,8 @@ private fun MomoShare(nearby: NearbyManager, onTransferAdBreak:()->Unit, onShare
                         Page.HOME -> HomePage(t,files,nearby.receivedFiles.size,language,foreground,secondary,surface,dark,nearby,
                             { runNearbyAction("advertise") }, { runNearbyAction("discover") }, { runNearbyAction("quick") },
                             { runNearbyAction("qr") }, { runNearbyAction("scan") },
-                            { picker.launch(arrayOf("*/*")) }, { pageName=Page.FILES.name }, { pageName=Page.FILES.name })
+                            { picker.launch(arrayOf("*/*")) }, { pageName=Page.FILES.name }, { pageName=Page.FILES.name }, { pageName=Page.SHAKE.name })
+                        Page.SHAKE -> ShakeConnectPage(language,foreground,secondary,surface,dark,nearby, { nearby.startShakeMode(Build.MODEL ?: "Momo Mimi Phone") }, { nearby.stopShakeMode() }, { nearby.shakeNow() })
                         Page.FILES -> FilesPage(t,files,installedApps,kind,language,foreground,secondary,surface,dark,nearby,fileMessage,
                             { selectedKind -> kindName=selectedKind.name; if (selectedKind==Kind.APPS) { scope.launch { fileMessage="Loading installed apps…"; val appList=withContext(Dispatchers.IO) { loadInstalledApps(context) }; installedApps.clear(); installedApps.addAll(appList); files.removeAll { it.appPackage != null }; files.addAll(appList.flatMap { it.parts }); fileMessage="Found ${appList.size} installed apps" } } }, { picker.launch(arrayOf("*/*")) }, requestPhoneScan,
                             { file -> val index=files.indexOfFirst { it.uri==file.uri }; if(index>=0) files[index]=files[index].copy(selected=!files[index].selected) },
@@ -453,7 +458,7 @@ private fun MomoShare(nearby: NearbyManager, onTransferAdBreak:()->Unit, onShare
 
 @Composable
 private fun HomePage(t:Labels,files:List<ShareFile>,receivedCount:Int,language:String,fg:Color,sub:Color,surface:Color,dark:Boolean,
-    nearby:NearbyManager,onAdvertise:()->Unit,onDiscover:()->Unit,onQuickConnect:()->Unit,onShowQr:()->Unit,onScanQr:()->Unit,pick:()->Unit,share:()->Unit,openFiles:()->Unit) {
+    nearby:NearbyManager,onAdvertise:()->Unit,onDiscover:()->Unit,onQuickConnect:()->Unit,onShowQr:()->Unit,onScanQr:()->Unit,pick:()->Unit,share:()->Unit,openFiles:()->Unit,onShake:()->Unit) {
     val connected = nearby.connectedPeer.value != null
     val selectedCount = files.count { it.selected }
     Column(Modifier.padding(horizontal=18.dp),verticalArrangement=Arrangement.spacedBy(18.dp)) {
@@ -550,12 +555,71 @@ private fun HomePage(t:Labels,files:List<ShareFile>,receivedCount:Int,language:S
             Spacer(Modifier.width(9.dp))
             Text(tr(language,"Find nearby devices","အနီးအနားဖုန်းများ ရှာရန်","近くの端末を検索"),fontWeight=FontWeight.Bold,fontSize=12.sp)
         }
+        Card(
+            modifier=Modifier.fillMaxWidth().clickable { onShake() },
+            colors=CardDefaults.cardColors(containerColor=if(dark) Color(0xFF20223F) else Color(0xFFF0ECFF)),
+            shape=RoundedCornerShape(22.dp)
+        ) {
+            Row(Modifier.fillMaxWidth().padding(16.dp),verticalAlignment=Alignment.CenterVertically) {
+                Box(Modifier.size(48.dp).background(Color(0x339D8BFF),RoundedCornerShape(15.dp)),contentAlignment=Alignment.Center) {
+                    Text("↔",color=lilac,fontSize=27.sp,fontWeight=FontWeight.Bold)
+                }
+                Column(Modifier.weight(1f).padding(start=13.dp)) {
+                    Text(tr(language,"Shake to Connect","လှုပ်ခါပြီး ချိတ်ဆက်ရန်","シェイクして接続"),color=fg,fontWeight=FontWeight.ExtraBold,fontSize=14.sp)
+                    Text(tr(language,"Both phones shake to connect automatically","ဖုန်းနှစ်လုံးစလုံး လှုပ်ခါပါက အလိုအလျောက်ချိတ်ဆက်မည်","両方の端末を振ると自動接続"),color=sub,fontSize=10.sp)
+                }
+                Text("›",color=lilac,fontSize=28.sp)
+            }
+        }
         if(selectedCount>0) {
             Button(onClick=share,modifier=Modifier.fillMaxWidth().height(54.dp),
                 colors=ButtonDefaults.buttonColors(containerColor=lilac,contentColor=ink),shape=RoundedCornerShape(17.dp)) {
                 Text(tr(language,"Send $selectedCount selected files","ရွေးထားသောဖိုင် $selectedCount ခု ပို့ရန်","選択した${selectedCount}件を送信"),
                     fontWeight=FontWeight.ExtraBold,fontSize=12.sp)
             }
+        }
+    }
+}
+
+
+@Composable
+private fun ShakeConnectPage(language:String,fg:Color,sub:Color,surface:Color,dark:Boolean,nearby:NearbyManager,
+    start:()->Unit,stop:()->Unit,shake:()->Unit) {
+    val context=LocalContext.current
+    var sensorAvailable by remember { mutableStateOf(true) }
+    DisposableEffect(Unit) {
+        val manager=context.getSystemService(android.content.Context.SENSOR_SERVICE) as SensorManager
+        val sensor=manager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+        sensorAvailable=sensor!=null
+        var lastShake=0L
+        var lastMagnitude=0f
+        val listener=object:SensorEventListener {
+            override fun onAccuracyChanged(sensor:Sensor?,accuracy:Int) {}
+            override fun onSensorChanged(event:SensorEvent) {
+                val x=event.values[0]; val y=event.values[1]; val z=event.values[2]
+                val magnitude=kotlin.math.sqrt((x*x+y*y+z*z).toDouble()).toFloat()
+                val delta=kotlin.math.abs(magnitude-lastMagnitude)
+                lastMagnitude=magnitude
+                val now=System.currentTimeMillis()
+                if(delta>13.5f && now-lastShake>1800L) { lastShake=now; shake() }
+            }
+        }
+        if(sensor!=null) manager.registerListener(listener,sensor,SensorManager.SENSOR_DELAY_UI)
+        start()
+        onDispose { manager.unregisterListener(listener); stop() }
+    }
+    Column(Modifier.fillMaxWidth().padding(22.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(18.dp)) {
+        Text(tr(language,"Shake to Connect","လှုပ်ခါပြီး ချိတ်ဆက်ရန်","シェイクして接続"),color=fg,fontSize=24.sp,fontWeight=FontWeight.ExtraBold)
+        Text(tr(language,"Open this screen on both phones. When both phones are shaken, they will connect automatically.","ဖုန်းနှစ်လုံးစလုံးတွင် ဒီစာမျက်နှာကို ဖွင့်ထားပါ။ နှစ်ဖက်စလုံး လှုပ်ခါလိုက်သည်နှင့် အလိုအလျောက်ချိတ်ဆက်ပါမည်။","両方の端末でこの画面を開き、両方を振ると自動接続します。"),color=sub,fontSize=13.sp)
+        Box(Modifier.fillMaxWidth().height(190.dp).background(if(dark) Color(0xFF1B2540) else Color(0xFFECEBFA),RoundedCornerShape(28.dp)),contentAlignment=Alignment.Center) {
+            Text("📱   ↔   📱",fontSize=42.sp)
+        }
+        Text(if(nearby.connectedPeer.value!=null) tr(language,"Connected!","ချိတ်ဆက်ပြီးပါပြီ!","接続しました！") else nearby.status.value,
+            color=if(nearby.connectedPeer.value!=null) mint else fg,fontSize=14.sp,fontWeight=FontWeight.Bold)
+        Text(if(sensorAvailable) tr(language,"Shake your phone when both screens are ready.","ဖုန်းနှစ်လုံး အသင့်ဖြစ်ပါက ဖုန်းကို လှုပ်ခါပါ။","準備ができたら端末を振ってください。") else "Accelerometer sensor unavailable",
+            color=sub,fontSize=11.sp)
+        OutlinedButton(onClick=stop,modifier=Modifier.fillMaxWidth()) {
+            Text(tr(language,"Stop Shake Mode","Shake Mode ပိတ်ရန်","シェイクモードを停止"))
         }
     }
 }

@@ -36,6 +36,10 @@ class NearbyManager(private val context: Context) {
     private var pendingQrToken: String? = null
     private var discoveryAttempt = 0
     private var localQrToken: String? = null
+    private var shakeMode = false
+    private var localShaken = false
+    private var shakeToken = ""
+    private var shakeConnectAttempted = false
     val receivedFiles = mutableStateListOf<ReceivedShareFile>()
     val transferHistory = mutableStateListOf<TransferHistoryItem>()
     var status = mutableStateOf("Not connected")
@@ -161,6 +165,12 @@ class NearbyManager(private val context: Context) {
 
     private val lifecycleCallback = object : ConnectionLifecycleCallback() {
         override fun onConnectionInitiated(endpointId: String, info: ConnectionInfo) {
+            if (shakeMode && localShaken && info.endpointName.startsWith("MOMOSHAKE:") && info.endpointName.endsWith(":SHAKEN")) {
+                client.acceptConnection(endpointId, payloadCallback)
+                    .addOnSuccessListener { status.value = "Shake matched. Connecting…" }
+                    .addOnFailureListener { status.value = "Could not accept shake connection: ${it.localizedMessage ?: "unknown error"}" }
+                return
+            }
             pendingRequest.value = PendingPeerRequest(endpointId, info.endpointName, info.authenticationDigits)
             status.value = "Connection request: ${info.endpointName}"
         }
@@ -188,6 +198,13 @@ class NearbyManager(private val context: Context) {
             if (info.serviceId == SERVICE_ID && peers.none { it.id == endpointId }) {
                 peers.add(NearbyPeer(endpointId, info.endpointName))
                 status.value = "Found ${info.endpointName}. Tap the device to connect."
+                if (shakeMode && localShaken && info.endpointName.startsWith("MOMOSHAKE:") && info.endpointName.endsWith(":SHAKEN") && !shakeConnectAttempted) {
+                    val remoteToken = info.endpointName.removePrefix("MOMOSHAKE:").removeSuffix(":SHAKEN")
+                    if (shakeToken < remoteToken) {
+                        shakeConnectAttempted = true
+                        connect(NearbyPeer(endpointId, info.endpointName), "MOMOSHAKE:$shakeToken:SHAKEN")
+                    }
+                }
                 val target = pendingQrToken
                 if (target != null && info.endpointName == "MOMOQR:$target") {
                     pendingQrToken = null
@@ -268,6 +285,54 @@ class NearbyManager(private val context: Context) {
                     .addOnFailureListener { status.value = "Visible, but search failed: ${it.localizedMessage ?: "unknown error"}" }
             }
             .addOnFailureListener { status.value = "Could not become visible: ${it.localizedMessage ?: "unknown error"}" }
+    }
+
+    fun startShakeMode(deviceName: String) {
+        readinessIssue()?.let { status.value = it; return }
+        shakeMode = true
+        localShaken = false
+        shakeConnectAttempted = false
+        shakeToken = java.util.UUID.randomUUID().toString().replace("-", "")
+        peers.clear()
+        val advertising = AdvertisingOptions.Builder().setStrategy(Strategy.P2P_CLUSTER).build()
+        val discovery = DiscoveryOptions.Builder().setStrategy(Strategy.P2P_CLUSTER).build()
+        client.stopAdvertising()
+        client.stopDiscovery()
+        client.startAdvertising("MOMOSHAKE:$shakeToken:READY", SERVICE_ID, lifecycleCallback, advertising)
+            .addOnSuccessListener {
+                client.startDiscovery(SERVICE_ID, discoveryCallback, discovery)
+                    .addOnSuccessListener { status.value = "Shake mode ready. Both phones must open this screen and shake." }
+                    .addOnFailureListener { status.value = "Shake search failed: ${it.localizedMessage ?: "unknown error"}" }
+            }
+            .addOnFailureListener { status.value = "Shake mode could not start: ${it.localizedMessage ?: "unknown error"}" }
+    }
+
+    fun shakeNow() {
+        if (!shakeMode || localShaken || connectedPeer.value != null) return
+        localShaken = true
+        status.value = "You shook. Waiting for the other phone to shake…"
+        val options = AdvertisingOptions.Builder().setStrategy(Strategy.P2P_CLUSTER).build()
+        client.stopAdvertising()
+        client.startAdvertising("MOMOSHAKE:$shakeToken:SHAKEN", SERVICE_ID, lifecycleCallback, options)
+            .addOnFailureListener { status.value = "Could not publish shake signal: ${it.localizedMessage ?: "unknown error"}" }
+        peers.filter { it.name.startsWith("MOMOSHAKE:") && it.name.endsWith(":SHAKEN") }.forEach { peer ->
+            val remoteToken = peer.name.removePrefix("MOMOSHAKE:").removeSuffix(":SHAKEN")
+            if (shakeToken < remoteToken && !shakeConnectAttempted) {
+                shakeConnectAttempted = true
+                connect(peer, "MOMOSHAKE:$shakeToken:SHAKEN")
+            }
+        }
+    }
+
+    fun stopShakeMode() {
+        shakeMode = false
+        localShaken = false
+        shakeConnectAttempted = false
+        if (connectedPeer.value == null) {
+            client.stopAdvertising()
+            client.stopDiscovery()
+            status.value = "Shake mode stopped"
+        }
     }
 
     fun startQrAdvertising() {
