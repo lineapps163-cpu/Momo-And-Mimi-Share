@@ -43,7 +43,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import android.content.pm.ApplicationInfo
@@ -367,12 +366,7 @@ private fun MomoShare(nearby: NearbyManager, onTransferAdBreak:()->Unit, onShare
         Surface(Modifier.fillMaxSize(), color=background) {
             if (showSplash) MomoMimiSplash(dark) else Column(Modifier.fillMaxSize()) {
                 Row(Modifier.fillMaxWidth().padding(horizontal=20.dp, vertical=17.dp), verticalAlignment=Alignment.CenterVertically) {
-                    androidx.compose.foundation.Image(
-                        painter=painterResource(id=R.drawable.ic_momo_mimi),
-                        contentDescription="Momo and Mimi",
-                        modifier=Modifier.size(48.dp),
-                        contentScale=androidx.compose.ui.layout.ContentScale.Fit
-                    )
+                    BrandWordmark(compact=true, dark=dark)
                     Column(Modifier.weight(1f).padding(start=12.dp)) {
                         Text("Momo And Mimi", color=foreground, fontSize=20.sp, fontWeight=FontWeight.ExtraBold, letterSpacing=(-0.3).sp)
                         Text(t.tagline, color=secondary, fontSize=8.sp, letterSpacing=1.sp)
@@ -485,12 +479,7 @@ private fun HomePage(t:Labels,files:List<ShareFile>,receivedCount:Int,language:S
                         Text(tr(language,"Fast. Private. Effortless.","မြန်ဆန်၊ လုံခြုံ၊ လွယ်ကူ။","速く、安全、かんたん。"),
                             color=sub,fontSize=11.sp,fontWeight=FontWeight.Medium)
                     }
-                    androidx.compose.foundation.Image(
-                        painter=painterResource(id=R.drawable.ic_momo_mimi),
-                        contentDescription="Momo and Mimi",
-                        modifier=Modifier.size(104.dp),
-                        contentScale=androidx.compose.ui.layout.ContentScale.Fit
-                    )
+                    BrandWordmark(compact=false, dark=dark)
                 }
                 Spacer(Modifier.height(16.dp))
                 Row(
@@ -594,6 +583,30 @@ private fun PremiumActionTile(
 }
 
 @Composable
+private fun BrandWordmark(compact:Boolean, dark:Boolean, large:Boolean=false) {
+    val blue = Color(0xFF36CFFF)
+    val pink = Color(0xFFFF78C8)
+    val title = if (dark) Color(0xFFF8F7FF) else Color(0xFF172039)
+    Column(
+        horizontalAlignment=Alignment.CenterHorizontally,
+        verticalArrangement=Arrangement.Center,
+        modifier=if (large) Modifier.padding(horizontal=8.dp, vertical=10.dp) else Modifier
+    ) {
+        Row(verticalAlignment=Alignment.CenterVertically, horizontalArrangement=Arrangement.Center) {
+            Text("MOMO", color=blue, fontSize=if(large) 28.sp else if(compact) 13.sp else 17.sp,
+                fontWeight=FontWeight.Black, letterSpacing=if(large) 2.sp else 1.sp)
+            Text("  &  ", color=title, fontSize=if(large) 17.sp else 10.sp, fontWeight=FontWeight.Bold)
+            Text("MIMI", color=pink, fontSize=if(large) 28.sp else if(compact) 13.sp else 17.sp,
+                fontWeight=FontWeight.Black, letterSpacing=if(large) 2.sp else 1.sp)
+        }
+        if (!compact || large) {
+            Text("SHARE", color=title, fontSize=if(large) 13.sp else 8.sp,
+                fontWeight=FontWeight.ExtraBold, letterSpacing=if(large) 5.sp else 3.sp)
+        }
+    }
+}
+
+@Composable
 private fun MomoMimiSplash(dark:Boolean) {
     val titleColor = Color(0xFFF8F7FF)
     val accentBlue = Color(0xFF36CFFF)
@@ -628,20 +641,10 @@ private fun MomoMimiSplash(dark:Boolean) {
                 ),
                 contentAlignment=Alignment.Center
             ) {
-                androidx.compose.foundation.Image(
-                    painter=painterResource(id=R.drawable.ic_momo_mimi),
-                    contentDescription="Momo and Mimi",
-                    modifier=Modifier.size(144.dp),
-                    contentScale=androidx.compose.ui.layout.ContentScale.Fit
-                )
+                BrandWordmark(compact=false, dark=true, large=true)
             }
             Spacer(Modifier.height(16.dp))
-            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.Center) {
-                Text("Momo",color=accentBlue,fontSize=35.sp,fontWeight=FontWeight.Black)
-                Text("  &  ",color=titleColor,fontSize=23.sp,fontWeight=FontWeight.Bold)
-                Text("Mimi",color=accentPink,fontSize=35.sp,fontWeight=FontWeight.Black)
-            }
-            Text("SHARE",color=titleColor,fontSize=27.sp,fontWeight=FontWeight.ExtraBold,letterSpacing=5.sp)
+            Text("Momo & Mimi",color=titleColor,fontSize=19.sp,fontWeight=FontWeight.Bold,letterSpacing=1.sp)
             Spacer(Modifier.height(13.dp))
             Text("◉  CONNECTING YOUR WORLD  ◉",color=Color(0xFFB9EFFF),fontSize=10.sp,fontWeight=FontWeight.Bold,letterSpacing=1.4.sp)
             Spacer(Modifier.height(46.dp))
@@ -1223,7 +1226,7 @@ private fun SettingsPage(t:Labels,language:String,dark:Boolean,fg:Color,sub:Colo
 
         Card(colors=CardDefaults.cardColors(containerColor=surface),shape=RoundedCornerShape(24.dp),elevation=CardDefaults.cardElevation(defaultElevation=1.dp)) {
             Row(Modifier.fillMaxWidth().padding(17.dp),verticalAlignment=Alignment.CenterVertically) {
-                androidx.compose.foundation.Image(painter=painterResource(id=R.drawable.ic_momo_mimi),contentDescription="Momo and Mimi",modifier=Modifier.size(55.dp))
+                BrandWordmark(compact=true, dark=dark)
                 Column(Modifier.weight(1f).padding(start=12.dp)) {
                     Text("Momo And Mimi Share",color=fg,fontWeight=FontWeight.Bold,fontSize=13.sp)
                     Text("Version $versionName • Android",color=sub,fontSize=10.sp)
