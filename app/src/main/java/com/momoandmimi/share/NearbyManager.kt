@@ -9,6 +9,7 @@ import android.bluetooth.BluetoothAdapter
 import android.location.LocationManager
 import android.os.Build
 import android.net.Uri
+import android.webkit.MimeTypeMap
 import android.os.Handler
 import android.os.Looper
 import com.google.android.gms.nearby.Nearby
@@ -457,30 +458,7 @@ class NearbyManager(private val context: Context) {
                 } ?: error("Unable to open incoming file")
             }.onSuccess {
                 val publicSaveResult = runCatching {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                        val mime = URLConnection.guessContentTypeFromName(name) ?: "application/octet-stream"
-                        val values = ContentValues().apply {
-                            put(MediaStore.MediaColumns.DISPLAY_NAME, name)
-                            put(MediaStore.MediaColumns.MIME_TYPE, mime)
-                            put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/Momo And Mimi Share")
-                            put(MediaStore.MediaColumns.IS_PENDING, 1)
-                        }
-                        val resolver = context.contentResolver
-                        val destination = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-                            ?: error("Could not create Downloads file")
-                        try {
-                            resolver.openOutputStream(destination)?.use { output ->
-                                target.inputStream().use { input -> input.copyTo(output) }
-                            } ?: error("Could not write Downloads file")
-                            val ready = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
-                            resolver.update(destination, ready, null, null)
-                        } catch (failure: Throwable) {
-                            resolver.delete(destination, null, null)
-                            throw failure
-                        }
-                    } else {
-                        error("Automatic public Downloads saving requires Android 10 or later")
-                    }
+                    saveToPublicMediaLibrary(target, name)
                 }
                 main.post {
                     receivedFiles.add(ReceivedShareFile(System.currentTimeMillis(), name, target))
@@ -503,6 +481,51 @@ class NearbyManager(private val context: Context) {
             }
         }
     }
+    private fun saveToPublicMediaLibrary(source: File, name: String) {
+        check(Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            "Automatic media-library saving requires Android 10 or later"
+        }
+        val extension = MimeTypeMap.getFileExtensionFromUrl(name).lowercase()
+        val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension)
+            ?: URLConnection.guessContentTypeFromName(name)
+            ?: "application/octet-stream"
+        val (collection, relativePath) = when {
+            mime.startsWith("image/") ->
+                MediaStore.Images.Media.EXTERNAL_CONTENT_URI to
+                    Environment.DIRECTORY_PICTURES + "/Momo And Mimi Share"
+            mime.startsWith("video/") ->
+                MediaStore.Video.Media.EXTERNAL_CONTENT_URI to
+                    Environment.DIRECTORY_MOVIES + "/Momo And Mimi Share"
+            mime.startsWith("audio/") ->
+                MediaStore.Audio.Media.EXTERNAL_CONTENT_URI to
+                    Environment.DIRECTORY_MUSIC + "/Momo And Mimi Share"
+            else ->
+                MediaStore.Downloads.EXTERNAL_CONTENT_URI to
+                    Environment.DIRECTORY_DOWNLOADS + "/Momo And Mimi Share"
+        }
+        val values = ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+            put(MediaStore.MediaColumns.MIME_TYPE, mime)
+            put(MediaStore.MediaColumns.RELATIVE_PATH, relativePath)
+            put(MediaStore.MediaColumns.IS_PENDING, 1)
+        }
+        val resolver = context.contentResolver
+        val destination = resolver.insert(collection, values)
+            ?: error("Could not create media-library file")
+        try {
+            resolver.openOutputStream(destination)?.use { output ->
+                source.inputStream().use { input -> input.copyTo(output) }
+            } ?: error("Could not write media-library file")
+            val ready = ContentValues().apply {
+                put(MediaStore.MediaColumns.IS_PENDING, 0)
+            }
+            resolver.update(destination, ready, null, null)
+        } catch (failure: Throwable) {
+            resolver.delete(destination, null, null)
+            throw failure
+        }
+    }
+
     private fun startFilePayload() {
         val prepared = activeCachedFile ?: return
         val endpoint = activeEndpointId ?: run {
