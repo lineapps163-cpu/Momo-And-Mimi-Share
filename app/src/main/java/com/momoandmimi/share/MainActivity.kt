@@ -340,7 +340,11 @@ private fun MomoShare(nearby: NearbyManager, onTransferAdBreak:()->Unit, onShare
         if (required.any { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }) scanPhoneFiles()
         else mediaPermissionLauncher.launch(required)
     }
-    // Storage access is requested only after the user taps Scan phone.
+    // Automatically populate the Files library whenever the Files tab opens.
+    LaunchedEffect(page) {
+        if (page == Page.FILES) requestPhoneScan()
+    }
+    // Browse storage remains available if media permission is declined.
     // Browsing with Android's document picker remains available without broad media access.
 
     val background = if (dark) ink else Color(0xFFF1F2F8)
