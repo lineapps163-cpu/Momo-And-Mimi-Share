@@ -560,7 +560,7 @@ private fun HomePage(t:Labels,files:List<ShareFile>,receivedCount:Int,language:S
         if(selectedCount>0) {
             Button(onClick=share,modifier=Modifier.fillMaxWidth().height(54.dp),
                 colors=ButtonDefaults.buttonColors(containerColor=lilac,contentColor=ink),shape=RoundedCornerShape(17.dp)) {
-                Text(tr(language,"Send $selectedCount selected files","ရွေးထားသောဖိုင် $selectedCount ခု ပို့ရန်","選択した$selectedCount件を送信"),
+                Text(tr(language,"Send $selectedCount selected files","ရွေးထားသောဖိုင် $selectedCount ခု ပို့ရန်","選択した${selectedCount}件を送信"),
                     fontWeight=FontWeight.ExtraBold,fontSize=12.sp)
             }
         }
