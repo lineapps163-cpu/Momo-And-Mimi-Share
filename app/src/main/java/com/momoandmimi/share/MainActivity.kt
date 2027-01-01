@@ -691,7 +691,7 @@ private fun FilesPage(t:Labels,files:List<ShareFile>,apps:List<InstalledApp>,kin
         Kind.OTHER -> f.mime?.startsWith("image/")!=true && f.mime?.startsWith("video/")!=true && f.mime!="application/pdf" && !f.name.endsWith(".apk", true)
         Kind.APPS -> f.name.endsWith(".apk", true)
     } }
-    Column(Modifier.padding(horizontal=18.dp),verticalArrangement=Arrangement.spacedBy(13.dp)) {
+    Column(Modifier.padding(horizontal=18.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
         Text(t.files,color=fg,fontSize=25.sp,fontWeight=FontWeight.ExtraBold)
         Card(
             modifier=Modifier.fillMaxWidth(),
@@ -730,10 +730,10 @@ private fun FilesPage(t:Labels,files:List<ShareFile>,apps:List<InstalledApp>,kin
             placeholder={Text(tr(language,"Search files on this phone","ဖိုင်အမည်ဖြင့် ရှာရန်","ファイル名で検索"))},
             singleLine=true,shape=RoundedCornerShape(18.dp))
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-            Button(onClick=scan,modifier=Modifier.weight(1f),colors=ButtonDefaults.buttonColors(containerColor=lilac)) {
+            Button(onClick=scan,modifier=Modifier.weight(1f).height(50.dp),shape=RoundedCornerShape(15.dp),colors=ButtonDefaults.buttonColors(containerColor=lilac)) {
                 Text(tr(language,"Scan phone","ဖုန်းထဲမှရှာရန်","端末をスキャン"),color=ink,fontWeight=FontWeight.Bold,fontSize=11.sp)
             }
-            OutlinedButton(onClick=pick,modifier=Modifier.weight(1f)) {
+            OutlinedButton(onClick=pick,modifier=Modifier.weight(1f).height(50.dp),shape=RoundedCornerShape(15.dp)) {
                 Text(tr(language,"Browse storage","ဖိုင်ရွေးရန်","ストレージ参照"),color=fg,fontSize=11.sp)
             }
         }
@@ -784,10 +784,10 @@ private fun FilesPage(t:Labels,files:List<ShareFile>,apps:List<InstalledApp>,kin
                     shape=RoundedCornerShape(18.dp)
                 ) {
                     Row(Modifier.fillMaxWidth().padding(13.dp),verticalAlignment=Alignment.CenterVertically) {
-                        FileThumbnail(file=file, dark=dark, modifier=Modifier.size(58.dp))
+                        FileThumbnail(file=file, dark=dark, modifier=Modifier.size(62.dp))
                         Column(Modifier.weight(1f).padding(horizontal=11.dp)) {
-                            Text(file.name,color=fg,fontSize=12.sp,fontWeight=FontWeight.SemiBold,maxLines=2)
-                            Text(sizeText(file.bytes),color=sub,fontSize=10.sp)
+                            Text(file.name,color=fg,fontSize=12.sp,fontWeight=FontWeight.Bold,maxLines=2)
+                            Text(sizeText(file.bytes),color=sub,fontSize=10.sp,fontWeight=FontWeight.Medium)
                         }
                         Checkbox(checked=file.selected,onCheckedChange={ toggle(file) })
                         Text("×",color=sub,fontSize=22.sp,modifier=Modifier.clickable { remove(file) }.padding(6.dp))
@@ -900,7 +900,7 @@ private fun TransfersPage(
     val receivedCount = history.count { it.direction == "Received" }
     val failedCount = history.count { !it.success }
 
-    Column(Modifier.padding(horizontal=18.dp),verticalArrangement=Arrangement.spacedBy(14.dp)) {
+    Column(Modifier.padding(horizontal=18.dp),verticalArrangement=Arrangement.spacedBy(17.dp)) {
         Text(t.transfers,color=fg,fontSize=25.sp,fontWeight=FontWeight.ExtraBold)
         Text(tr(language,"DEVICE CONNECTION","ဖုန်းချိတ်ဆက်မှု","端末接続"),color=sub,fontSize=10.sp,fontWeight=FontWeight.Bold,letterSpacing=1.sp)
         NearbyPanel(nearby,language,fg,sub,surface,onAdvertise,onDiscover,onQuickConnect,onShowQr,onScanQr)
@@ -1099,12 +1099,12 @@ private fun SettingsPage(t:Labels,language:String,dark:Boolean,fg:Color,sub:Colo
         runCatching { context.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(url))) }
             .onFailure { android.widget.Toast.makeText(context,"No app can open this link.",android.widget.Toast.LENGTH_SHORT).show() }
     }
-    Column(Modifier.padding(horizontal=18.dp),verticalArrangement=Arrangement.spacedBy(14.dp)) {
-        Text(t.settings,color=fg,fontSize=25.sp,fontWeight=FontWeight.ExtraBold)
+    Column(Modifier.padding(horizontal=18.dp),verticalArrangement=Arrangement.spacedBy(17.dp)) {
+        Text(t.settings,color=fg,fontSize=27.sp,fontWeight=FontWeight.ExtraBold,letterSpacing=(-0.5).sp)
         Text(tr(language,"PERSONALIZE YOUR APP","သင့် App ကို စိတ်ကြိုက်ပြင်ဆင်ပါ","アプリをカスタマイズ"),color=sub,fontSize=10.sp,fontWeight=FontWeight.Bold,letterSpacing=1.sp)
 
         Card(colors=CardDefaults.cardColors(containerColor=surface),shape=RoundedCornerShape(24.dp)) {
-            Column(Modifier.fillMaxWidth().padding(18.dp),verticalArrangement=Arrangement.spacedBy(13.dp)) {
+            Column(Modifier.fillMaxWidth().padding(20.dp),verticalArrangement=Arrangement.spacedBy(14.dp)) {
                 Row(verticalAlignment=Alignment.CenterVertically) {
                     Box(Modifier.size(38.dp).background(if(dark) raised else Color(0xFFEAE7FA),RoundedCornerShape(12.dp)),contentAlignment=Alignment.Center) {
                         Text("文",color=lilac,fontWeight=FontWeight.Bold,fontSize=17.sp)
@@ -1127,7 +1127,7 @@ private fun SettingsPage(t:Labels,language:String,dark:Boolean,fg:Color,sub:Colo
         }
 
         Card(colors=CardDefaults.cardColors(containerColor=surface),shape=RoundedCornerShape(24.dp)) {
-            Row(Modifier.fillMaxWidth().padding(18.dp),verticalAlignment=Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().padding(20.dp),verticalAlignment=Alignment.CenterVertically) {
                 Box(Modifier.size(38.dp).background(if(dark) raised else Color(0xFFEAE7FA),RoundedCornerShape(12.dp)),contentAlignment=Alignment.Center) {
                     Text(if(dark) "☾" else "☀",color=lilac,fontSize=20.sp)
                 }
@@ -1136,7 +1136,7 @@ private fun SettingsPage(t:Labels,language:String,dark:Boolean,fg:Color,sub:Colo
                     Text(tr(language,"Switch between dark and light appearance.","အမှောင်နဲ့ အလင်း အသွင်အပြင်ကို ပြောင်းပါ။","ダークとライトの表示を切り替えます。"),color=sub,fontSize=10.sp)
                     Text(if(dark) t.dark else t.light,color=if(dark) mint else Color(0xFF168C77),fontSize=10.sp,fontWeight=FontWeight.Bold)
                 }
-                Switch(checked=dark,onCheckedChange=setDark)
+                Switch(checked=dark,onCheckedChange=setDark,colors=SwitchDefaults.colors(checkedThumbColor=Color(0xFF17152B),checkedTrackColor=lilac,checkedBorderColor=lilac,uncheckedThumbColor=Color(0xFF66718A),uncheckedTrackColor=Color(0xFFE1E5EF)))
             }
         }
 
