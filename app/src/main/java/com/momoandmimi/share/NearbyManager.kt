@@ -458,20 +458,35 @@ class NearbyManager(private val context: Context) {
             }.onSuccess {
                 val publicSaveResult = runCatching {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                        val mime = URLConnection.guessContentTypeFromName(name) ?: "application/octet-stream"
+                        val mime = incomingMimeType(name)
+                        val isImage = mime.startsWith("image/")
+                        val isVideo = mime.startsWith("video/")
+                        val isAudio = mime.startsWith("audio/")
+                        val collection = when {
+                            isImage -> MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+                            isVideo -> MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+                            isAudio -> MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+                            else -> MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL)
+                        }
+                        val relativePath = when {
+                            isImage -> Environment.DIRECTORY_PICTURES + "/Momo And Mimi Share"
+                            isVideo -> Environment.DIRECTORY_MOVIES + "/Momo And Mimi Share"
+                            isAudio -> Environment.DIRECTORY_MUSIC + "/Momo And Mimi Share"
+                            else -> Environment.DIRECTORY_DOWNLOADS + "/Momo And Mimi Share"
+                        }
                         val values = ContentValues().apply {
                             put(MediaStore.MediaColumns.DISPLAY_NAME, name)
                             put(MediaStore.MediaColumns.MIME_TYPE, mime)
-                            put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/Momo And Mimi Share")
+                            put(MediaStore.MediaColumns.RELATIVE_PATH, relativePath)
                             put(MediaStore.MediaColumns.IS_PENDING, 1)
                         }
                         val resolver = context.contentResolver
-                        val destination = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-                            ?: error("Could not create Downloads file")
+                        val destination = resolver.insert(collection, values)
+                            ?: error("Could not create destination in the phone media library")
                         try {
                             resolver.openOutputStream(destination)?.use { output ->
                                 target.inputStream().use { input -> input.copyTo(output) }
-                            } ?: error("Could not write Downloads file")
+                            } ?: error("Could not write received file")
                             val ready = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
                             resolver.update(destination, ready, null, null)
                         } catch (failure: Throwable) {
@@ -479,7 +494,7 @@ class NearbyManager(private val context: Context) {
                             throw failure
                         }
                     } else {
-                        error("Automatic public Downloads saving requires Android 10 or later")
+                        error("Automatic media-library saving requires Android 10 or later")
                     }
                 }
                 main.post {
@@ -492,7 +507,7 @@ class NearbyManager(private val context: Context) {
                     transferProgress.value = 100
                     transferLabel.value = name
                     status.value = if (publicSaveResult.isSuccess) {
-                        "Received and saved to Downloads/Momo And Mimi Share: $name"
+                        "Received and saved to the phone media library: $name"
                     } else {
                         "Received in app. Public save failed: ${publicSaveResult.exceptionOrNull()?.localizedMessage ?: "unknown error"}"
                     }
@@ -503,6 +518,30 @@ class NearbyManager(private val context: Context) {
             }
         }
     }
+
+    private fun incomingMimeType(name: String): String {
+        val extension = name.substringAfterLast('.', "").lowercase()
+        android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension)?.let { return it }
+        return when (extension) {
+            "jpg", "jpeg", "jpe" -> "image/jpeg"
+            "png" -> "image/png"
+            "gif" -> "image/gif"
+            "webp" -> "image/webp"
+            "heic", "heif" -> "image/heic"
+            "mp4", "m4v" -> "video/mp4"
+            "mkv" -> "video/x-matroska"
+            "mov" -> "video/quicktime"
+            "webm" -> "video/webm"
+            "mp3" -> "audio/mpeg"
+            "m4a" -> "audio/mp4"
+            "aac" -> "audio/aac"
+            "wav" -> "audio/wav"
+            "ogg", "oga" -> "audio/ogg"
+            "flac" -> "audio/flac"
+            else -> "application/octet-stream"
+        }
+    }
+
     private fun startFilePayload() {
         val prepared = activeCachedFile ?: return
         val endpoint = activeEndpointId ?: run {
