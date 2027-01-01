@@ -696,7 +696,8 @@ private fun FilesPage(t:Labels,files:List<ShareFile>,apps:List<InstalledApp>,kin
         Card(
             modifier=Modifier.fillMaxWidth(),
             colors=CardDefaults.cardColors(containerColor=surface),
-            shape=RoundedCornerShape(18.dp)
+            shape=RoundedCornerShape(22.dp),
+            elevation=CardDefaults.cardElevation(defaultElevation=1.dp)
         ) {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal=15.dp,vertical=13.dp),
@@ -727,8 +728,9 @@ private fun FilesPage(t:Labels,files:List<ShareFile>,apps:List<InstalledApp>,kin
             }
         }
         OutlinedTextField(value=search,onValueChange={search=it},modifier=Modifier.fillMaxWidth(),
-            placeholder={Text(tr(language,"Search files on this phone","ဖိုင်အမည်ဖြင့် ရှာရန်","ファイル名で検索"))},
-            singleLine=true,shape=RoundedCornerShape(18.dp))
+            placeholder={Text(tr(language,"Search files on this phone","ဖိုင်အမည်ဖြင့် ရှာရန်","ファイル名で検索"),fontSize=12.sp)},
+            leadingIcon={Text("⌕",fontSize=22.sp,color=sub)},singleLine=true,shape=RoundedCornerShape(17.dp),
+            colors=OutlinedTextFieldDefaults.colors(focusedBorderColor=lilac,unfocusedBorderColor=if(dark) Color(0xFF34415D) else Color(0xFFD9DDED),cursorColor=lilac))
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
             Button(onClick=scan,modifier=Modifier.weight(1f).height(50.dp),shape=RoundedCornerShape(15.dp),colors=ButtonDefaults.buttonColors(containerColor=lilac)) {
                 Text(tr(language,"Scan phone","ဖုန်းထဲမှရှာရန်","端末をスキャン"),color=ink,fontWeight=FontWeight.Bold,fontSize=11.sp)
@@ -781,9 +783,10 @@ private fun FilesPage(t:Labels,files:List<ShareFile>,apps:List<InstalledApp>,kin
                         if (canPreview) previewFile=file else toggle(file)
                     },
                     colors=CardDefaults.cardColors(containerColor=surface),
-                    shape=RoundedCornerShape(18.dp)
+                    shape=RoundedCornerShape(20.dp),
+                    elevation=CardDefaults.cardElevation(defaultElevation=1.dp)
                 ) {
-                    Row(Modifier.fillMaxWidth().padding(13.dp),verticalAlignment=Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().padding(14.dp),verticalAlignment=Alignment.CenterVertically) {
                         FileThumbnail(file=file, dark=dark, modifier=Modifier.size(62.dp))
                         Column(Modifier.weight(1f).padding(horizontal=11.dp)) {
                             Text(file.name,color=fg,fontSize=12.sp,fontWeight=FontWeight.Bold,maxLines=2)
