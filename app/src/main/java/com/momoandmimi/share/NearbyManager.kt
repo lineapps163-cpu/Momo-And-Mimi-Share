@@ -507,7 +507,7 @@ class NearbyManager(private val context: Context) {
                     transferProgress.value = 100
                     transferLabel.value = name
                     status.value = if (publicSaveResult.isSuccess) {
-                        "Received and saved to Downloads/Momo And Mimi Share: $name"
+                        "Received and saved to the phone media library: $name"
                     } else {
                         "Received in app. Public save failed: ${publicSaveResult.exceptionOrNull()?.localizedMessage ?: "unknown error"}"
                     }
