@@ -447,7 +447,7 @@ private fun MomoShare(nearby: NearbyManager, onTransferAdBreak:()->Unit, onShare
                 NavigationBar(containerColor=surface, tonalElevation=14.dp,windowInsets=WindowInsets.navigationBars) {
                     listOf(Page.HOME to t.home,Page.FILES to t.files,Page.TRANSFERS to t.transfers,Page.SETTINGS to t.settings).forEach { (destination,title) ->
                         NavigationBarItem(selected=page==destination,onClick={pageName=destination.name},
-                            icon={Text(when(destination){Page.HOME->"⌂";Page.FILES->"▦";Page.TRANSFERS->"⇄";Page.SETTINGS->"⚙"},fontSize=20.sp)},
+                            icon={Text(when(destination){Page.HOME->"⌂";Page.FILES->"▦";Page.TRANSFERS->"⇄";Page.SETTINGS->"⚙";Page.SHAKE->"↔"},fontSize=20.sp)},
                             label={Text(title,fontSize=10.sp,fontWeight=if(page==destination) FontWeight.Bold else FontWeight.Medium)},colors=NavigationBarItemDefaults.colors(selectedIconColor=lilac,selectedTextColor=foreground,indicatorColor=if(dark) Color(0xFF302B4B) else Color(0xFFEAE5FF),unselectedIconColor=secondary,unselectedTextColor=secondary))
                     }
                 }
