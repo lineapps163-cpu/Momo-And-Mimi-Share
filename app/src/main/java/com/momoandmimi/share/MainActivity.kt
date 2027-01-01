@@ -337,11 +337,17 @@ private fun MomoShare(nearby: NearbyManager, onTransferAdBreak:()->Unit, onShare
     }
     val requestPhoneScan: () -> Unit = {
         val required = mediaPermissions()
-        if (required.any { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }) scanPhoneFiles()
-        else mediaPermissionLauncher.launch(required)
+        if (required.all { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }) {
+            scanPhoneFiles()
+        } else {
+            mediaPermissionLauncher.launch(required)
+        }
     }
-    // Storage access is requested only after the user taps Scan phone.
-    // Browsing with Android's document picker remains available without broad media access.
+    // Automatically load the phone library when the Files page is opened.
+    // Android still asks for media permission before any shared media is queried.
+    LaunchedEffect(pageName) {
+        if (page == Page.FILES) requestPhoneScan()
+    }
 
     val background = if (dark) ink else Color(0xFFF1F2F8)
     val surface = if (dark) panelDark else Color.White
