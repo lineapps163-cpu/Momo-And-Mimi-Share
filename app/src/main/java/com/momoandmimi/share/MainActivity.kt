@@ -431,7 +431,7 @@ private fun MomoShare(nearby: NearbyManager, ads: LevelPlayAdsController, onTran
                         }
                     }
                 }
-                if (page == Page.SETTINGS) LevelPlayBanner(ads)
+                LevelPlayBanner(ads)
                 NavigationBar(containerColor=surface, tonalElevation=14.dp,windowInsets=WindowInsets.navigationBars) {
                     listOf(Page.HOME to t.home,Page.FILES to t.files,Page.TRANSFERS to t.transfers,Page.SETTINGS to t.settings).forEach { (destination,title) ->
                         NavigationBarItem(selected=page==destination,onClick={pageName=destination.name},
