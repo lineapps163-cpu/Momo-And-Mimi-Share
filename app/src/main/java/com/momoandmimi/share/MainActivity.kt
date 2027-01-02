@@ -63,14 +63,6 @@ import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.qrcode.QRCodeWriter
-import com.google.android.gms.ads.AdRequest
-import com.google.android.gms.ads.AdSize
-import com.google.android.gms.ads.AdView
-import com.google.android.gms.ads.MobileAds
-import com.google.android.gms.ads.LoadAdError
-import com.google.android.gms.ads.interstitial.InterstitialAd
-import com.google.android.gms.ads.interstitial.InterstitialAdLoadCallback
-import com.google.android.gms.ads.FullScreenContentCallback
 
 
 private data class ReleaseUpdate(val version:String,val notes:String,val apkUrl:String,val fileName:String)
@@ -137,8 +129,9 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         currentResolver = contentResolver
         nearbyManager = NearbyManager(this)
-        MobileAds.initialize(this) { loadInterstitialAd() }
-        setContent { MomoShare(nearbyManager, { showInterstitialAd() }) { shareFiles(it) } }
+        levelPlayAds = LevelPlayAdsController(this)
+        levelPlayAds.initialize()
+        setContent { MomoShare(nearbyManager, { levelPlayAds.showInterstitial() }, levelPlayAds) { shareFiles(it) } }
         lifecycleScope.launch {
             val installedVersion = runCatching {
                 packageManager.getPackageInfo(packageName,0).versionName ?: "0.0.0"
@@ -156,29 +149,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private lateinit var nearbyManager: NearbyManager
-    private var interstitialAd: InterstitialAd? = null
-
-    private fun loadInterstitialAd() {
-        InterstitialAd.load(
-            this,
-            "ca-app-pub-3940256099942544/1033173712",
-            AdRequest.Builder().build(),
-            object : InterstitialAdLoadCallback() {
-                override fun onAdLoaded(ad: InterstitialAd) { interstitialAd = ad }
-                override fun onAdFailedToLoad(error: LoadAdError) { interstitialAd = null }
-            }
-        )
-    }
-
-    private fun showInterstitialAd() {
-        val ad = interstitialAd ?: return
-        interstitialAd = null
-        ad.fullScreenContentCallback = object : FullScreenContentCallback() {
-            override fun onAdDismissedFullScreenContent() { loadInterstitialAd() }
-            override fun onAdFailedToShowFullScreenContent(error: com.google.android.gms.ads.AdError) { loadInterstitialAd() }
-        }
-        ad.show(this)
-    }
+    private lateinit var levelPlayAds: LevelPlayAdsController
 
     override fun onDestroy() {
         nearbyManager.close()
@@ -238,7 +209,7 @@ private fun labels(language:String): Labels = when(language) {
 }
 
 @Composable
-private fun MomoShare(nearby: NearbyManager, onTransferAdBreak:()->Unit, onShare:(List<ShareFile>)->Unit) {
+private fun MomoShare(nearby: NearbyManager, onTransferAdBreak:()->Unit, ads: LevelPlayAdsController, onShare:(List<ShareFile>)->Unit) {
     val files = remember { mutableStateListOf<ShareFile>() }
     val installedApps = remember { mutableStateListOf<InstalledApp>() }
     val context = LocalContext.current
@@ -443,7 +414,7 @@ private fun MomoShare(nearby: NearbyManager, onTransferAdBreak:()->Unit, onShare
                         }
                     }
                 }
-                if (page == Page.SETTINGS) AdMobBanner()
+                if (page == Page.SETTINGS) LevelPlayBanner(ads)
                 NavigationBar(containerColor=surface, tonalElevation=14.dp,windowInsets=WindowInsets.navigationBars) {
                     listOf(Page.HOME to t.home,Page.FILES to t.files,Page.TRANSFERS to t.transfers,Page.SETTINGS to t.settings).forEach { (destination,title) ->
                         NavigationBarItem(selected=page==destination,onClick={pageName=destination.name},
@@ -1324,9 +1295,9 @@ private fun SettingsPage(t:Labels,language:String,dark:Boolean,fg:Color,sub:Colo
             text={
                 Column(Modifier.heightIn(max=440.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)) {
                     Text(tr(language,
-                        "Last updated: December 28, 2026\n\nMomo And Mimi Share is a file-sharing app. We aim to collect as little information as possible.\n\n1. Files and transfers\nFiles you choose are sent to the nearby device you connect to using Google Nearby Connections. The app does not upload your selected files to the Momo And Mimi website or our own server. Only choose files you intend to share and verify the receiving device before sending.\n\n2. Permissions\nBluetooth, nearby-device and Wi-Fi/network permissions are used to discover nearby phones, establish a connection and transfer files. Media/file access is used to show files you select and to save files you receive. You can manage app permissions in Android Settings.\n\n3. Advertising\nThis app may show ads using Google Mobile Ads. Google and its advertising partners may collect or process device identifiers, approximate location signals, app interactions or diagnostics as described in Google's own privacy information and your device/ad settings.\n\n4. Data storage and security\nReceived files are saved on your device. Transfer records or app preferences may be stored locally by the app. Keep your device secure and do not accept transfers from devices you do not trust.\n\n5. Children\nThe app is a general-purpose utility and is not designed to collect personal information from children.\n\n6. Changes and contact\nThis policy may be updated as app features change. For questions, visit https://momoandmimi.rf.gd/contact/ . Official website: https://momoandmimi.rf.gd/ .",
-                        "နောက်ဆုံးပြင်ဆင်သည့်နေ့: ၂၀၂၆ ဒီဇင်ဘာ ၂၈\n\nMomo And Mimi Share သည် ဖုန်းအချင်းချင်း ဖိုင်မျှဝေရန် App ဖြစ်သည်။ လိုအပ်သည့်အချက်အလက် အနည်းဆုံးသာ ကိုင်တွယ်ရန် ရည်ရွယ်ထားသည်။\n\n၁။ ဖိုင်များနှင့် ပေးပို့မှု\nသင်ရွေးချယ်ထားသော ဖိုင်များကို Google Nearby Connections ဖြင့် ချိတ်ဆက်ထားသည့် အနီးအနားဖုန်းသို့ ပေးပို့သည်။ ဖိုင်များကို Momo And Mimi ဝဘ်ဆိုဒ် သို့မဟုတ် ကျွန်ုပ်တို့၏ ကိုယ်ပိုင်ဆာဗာသို့ မတင်ပို့ပါ။ မပို့မီ လက်ခံမည့်ဖုန်းကို သေချာစစ်ဆေးပါ။\n\n၂။ ခွင့်ပြုချက်များ\nBluetooth၊ Nearby Devices နှင့် Wi-Fi/Network ခွင့်ပြုချက်များကို အနီးအနားဖုန်းရှာဖွေခြင်း၊ ချိတ်ဆက်ခြင်းနှင့် ဖိုင်ပို့ခြင်းအတွက် အသုံးပြုသည်။ Media/File ခွင့်ပြုချက်များကို ရွေးချယ်ထားသောဖိုင်များ ပြသရန်နှင့် လက်ခံရရှိသောဖိုင်များ သိမ်းဆည်းရန် အသုံးပြုသည်။ Android Settings မှ ခွင့်ပြုချက်များကို ပြင်ဆင်နိုင်သည်။\n\n၃။ ကြော်ငြာများ\nဤ App တွင် Google Mobile Ads မှ ကြော်ငြာများ ပါဝင်နိုင်သည်။ Google နှင့် ကြော်ငြာမိတ်ဖက်များသည် ၎င်းတို့၏ ကိုယ်ရေးအချက်အလက်မူဝါဒနှင့် သင့်စက်၏ ကြော်ငြာဆက်တင်များအတိုင်း Device ID၊ ခန့်မှန်းတည်နေရာဆိုင်ရာ အချက်ပြမှု၊ App အသုံးပြုပုံ သို့မဟုတ် ရောဂါရှာဖွေရေးဒေတာများကို စုဆောင်း/ကိုင်တွယ်နိုင်သည်။\n\n၄။ သိမ်းဆည်းမှုနှင့် လုံခြုံရေး\nလက်ခံရရှိသောဖိုင်များကို သင့်ဖုန်းတွင် သိမ်းဆည်းသည်။ လွှဲပြောင်းမှုမှတ်တမ်းနှင့် App ဆက်တင်အချို့ကို ဖုန်းအတွင်းတွင် သိမ်းဆည်းနိုင်သည်။ မယုံကြည်ရသောဖုန်းများမှ ဖိုင်လက်ခံခြင်းကို ရှောင်ကြဉ်ပါ။\n\n၅။ ကလေးသူငယ်များ\nဤ App သည် အထွေထွေ အသုံးဝင် App ဖြစ်ပြီး ကလေးသူငယ်များ၏ ကိုယ်ရေးအချက်အလက်ကို စုဆောင်းရန် ရည်ရွယ်ထားခြင်း မဟုတ်ပါ။\n\n၆။ မူဝါဒပြောင်းလဲမှုနှင့် ဆက်သွယ်ရန်\nApp လုပ်ဆောင်ချက်များ ပြောင်းလဲလာပါက ဤမူဝါဒကို ပြင်ဆင်နိုင်သည်။ မေးမြန်းလိုပါက https://momoandmimi.rf.gd/contact/ သို့ ဝင်ရောက်ပါ။ တရားဝင်ဝဘ်ဆိုဒ်: https://momoandmimi.rf.gd/ ။",
-                        "最終更新日：2026年12月28日\n\nMomo And Mimi Share は近くの端末間でファイルを共有するアプリです。取り扱う情報を必要最小限にすることを目指しています。\n\n1. ファイルと転送\n選択したファイルは Google Nearby Connections を使用して接続先の近くの端末へ送信されます。選択したファイルを Momo And Mimi のウェブサイトや当社サーバーへアップロードしません。送信前に受信端末を確認してください。\n\n2. 権限\nBluetooth、付近のデバイス、Wi-Fi/ネットワーク権限は端末の検出、接続、転送に使用します。メディア/ファイルへのアクセスは選択したファイルの表示と受信ファイルの保存に使用します。権限は Android の設定で管理できます。\n\n3. 広告\nGoogle Mobile Ads による広告が表示される場合があります。Google および広告パートナーは、Google のプライバシー情報と端末の広告設定に従い、端末識別子、おおよその位置情報、アプリ操作、診断情報などを処理する場合があります。\n\n4. 保存とセキュリティ\n受信したファイルは端末に保存されます。転送履歴やアプリ設定の一部は端末内に保存される場合があります。信頼できない端末からの転送を受け取らないでください。\n\n5. 子ども\n本アプリは一般向けユーティリティであり、子どもの個人情報を収集する目的では設計されていません。\n\n6. 変更とお問い合わせ\n機能の変更に応じて本ポリシーを更新する場合があります。お問い合わせ：https://momoandmimi.rf.gd/contact/ 。公式サイト：https://momoandmimi.rf.gd/ 。"
+                        "Last updated: December 28, 2026\n\nMomo And Mimi Share is a file-sharing app. We aim to collect as little information as possible.\n\n1. Files and transfers\nFiles you choose are sent to the nearby device you connect to using Google Nearby Connections. The app does not upload your selected files to the Momo And Mimi website or our own server. Only choose files you intend to share and verify the receiving device before sending.\n\n2. Permissions\nBluetooth, nearby-device and Wi-Fi/network permissions are used to discover nearby phones, establish a connection and transfer files. Media/file access is used to show files you select and to save files you receive. You can manage app permissions in Android Settings.\n\n3. Advertising\nThis app may show ads using Unity LevelPlay with Unity Ads. Unity and its advertising partners may collect or process device identifiers, approximate location signals, app interactions or diagnostics as described in Google's own privacy information and your device/ad settings.\n\n4. Data storage and security\nReceived files are saved on your device. Transfer records or app preferences may be stored locally by the app. Keep your device secure and do not accept transfers from devices you do not trust.\n\n5. Children\nThe app is a general-purpose utility and is not designed to collect personal information from children.\n\n6. Changes and contact\nThis policy may be updated as app features change. For questions, visit https://momoandmimi.rf.gd/contact/ . Official website: https://momoandmimi.rf.gd/ .",
+                        "နောက်ဆုံးပြင်ဆင်သည့်နေ့: ၂၀၂၆ ဒီဇင်ဘာ ၂၈\n\nMomo And Mimi Share သည် ဖုန်းအချင်းချင်း ဖိုင်မျှဝေရန် App ဖြစ်သည်။ လိုအပ်သည့်အချက်အလက် အနည်းဆုံးသာ ကိုင်တွယ်ရန် ရည်ရွယ်ထားသည်။\n\n၁။ ဖိုင်များနှင့် ပေးပို့မှု\nသင်ရွေးချယ်ထားသော ဖိုင်များကို Google Nearby Connections ဖြင့် ချိတ်ဆက်ထားသည့် အနီးအနားဖုန်းသို့ ပေးပို့သည်။ ဖိုင်များကို Momo And Mimi ဝဘ်ဆိုဒ် သို့မဟုတ် ကျွန်ုပ်တို့၏ ကိုယ်ပိုင်ဆာဗာသို့ မတင်ပို့ပါ။ မပို့မီ လက်ခံမည့်ဖုန်းကို သေချာစစ်ဆေးပါ။\n\n၂။ ခွင့်ပြုချက်များ\nBluetooth၊ Nearby Devices နှင့် Wi-Fi/Network ခွင့်ပြုချက်များကို အနီးအနားဖုန်းရှာဖွေခြင်း၊ ချိတ်ဆက်ခြင်းနှင့် ဖိုင်ပို့ခြင်းအတွက် အသုံးပြုသည်။ Media/File ခွင့်ပြုချက်များကို ရွေးချယ်ထားသောဖိုင်များ ပြသရန်နှင့် လက်ခံရရှိသောဖိုင်များ သိမ်းဆည်းရန် အသုံးပြုသည်။ Android Settings မှ ခွင့်ပြုချက်များကို ပြင်ဆင်နိုင်သည်။\n\n၃။ ကြော်ငြာများ\nဤ App တွင် Unity LevelPlay နှင့် Unity Ads မှ ကြော်ငြာများ ပါဝင်နိုင်သည်။ Unity နှင့် ကြော်ငြာမိတ်ဖက်များသည် ၎င်းတို့၏ ကိုယ်ရေးအချက်အလက်မူဝါဒနှင့် သင့်စက်၏ ကြော်ငြာဆက်တင်များအတိုင်း Device ID၊ ခန့်မှန်းတည်နေရာဆိုင်ရာ အချက်ပြမှု၊ App အသုံးပြုပုံ သို့မဟုတ် ရောဂါရှာဖွေရေးဒေတာများကို စုဆောင်း/ကိုင်တွယ်နိုင်သည်။\n\n၄။ သိမ်းဆည်းမှုနှင့် လုံခြုံရေး\nလက်ခံရရှိသောဖိုင်များကို သင့်ဖုန်းတွင် သိမ်းဆည်းသည်။ လွှဲပြောင်းမှုမှတ်တမ်းနှင့် App ဆက်တင်အချို့ကို ဖုန်းအတွင်းတွင် သိမ်းဆည်းနိုင်သည်။ မယုံကြည်ရသောဖုန်းများမှ ဖိုင်လက်ခံခြင်းကို ရှောင်ကြဉ်ပါ။\n\n၅။ ကလေးသူငယ်များ\nဤ App သည် အထွေထွေ အသုံးဝင် App ဖြစ်ပြီး ကလေးသူငယ်များ၏ ကိုယ်ရေးအချက်အလက်ကို စုဆောင်းရန် ရည်ရွယ်ထားခြင်း မဟုတ်ပါ။\n\n၆။ မူဝါဒပြောင်းလဲမှုနှင့် ဆက်သွယ်ရန်\nApp လုပ်ဆောင်ချက်များ ပြောင်းလဲလာပါက ဤမူဝါဒကို ပြင်ဆင်နိုင်သည်။ မေးမြန်းလိုပါက https://momoandmimi.rf.gd/contact/ သို့ ဝင်ရောက်ပါ။ တရားဝင်ဝဘ်ဆိုဒ်: https://momoandmimi.rf.gd/ ။",
+                        "最終更新日：2026年12月28日\n\nMomo And Mimi Share は近くの端末間でファイルを共有するアプリです。取り扱う情報を必要最小限にすることを目指しています。\n\n1. ファイルと転送\n選択したファイルは Google Nearby Connections を使用して接続先の近くの端末へ送信されます。選択したファイルを Momo And Mimi のウェブサイトや当社サーバーへアップロードしません。送信前に受信端末を確認してください。\n\n2. 権限\nBluetooth、付近のデバイス、Wi-Fi/ネットワーク権限は端末の検出、接続、転送に使用します。メディア/ファイルへのアクセスは選択したファイルの表示と受信ファイルの保存に使用します。権限は Android の設定で管理できます。\n\n3. 広告\nUnity LevelPlay と Unity Ads による広告が表示される場合があります。Unity および広告パートナーは、Google のプライバシー情報と端末の広告設定に従い、端末識別子、おおよその位置情報、アプリ操作、診断情報などを処理する場合があります。\n\n4. 保存とセキュリティ\n受信したファイルは端末に保存されます。転送履歴やアプリ設定の一部は端末内に保存される場合があります。信頼できない端末からの転送を受け取らないでください。\n\n5. 子ども\n本アプリは一般向けユーティリティであり、子どもの個人情報を収集する目的では設計されていません。\n\n6. 変更とお問い合わせ\n機能の変更に応じて本ポリシーを更新する場合があります。お問い合わせ：https://momoandmimi.rf.gd/contact/ 。公式サイト：https://momoandmimi.rf.gd/ 。"
                     ),color=fg,fontSize=12.sp,lineHeight=18.sp)
                 }
             },
@@ -1593,21 +1564,17 @@ private fun NearbyPanel(
 
  
 @Composable
-private fun AdMobBanner() {
+private fun LevelPlayBanner(ads: LevelPlayAdsController) {
+    if (!ads.initialized.value || BuildConfig.UNITY_LEVELPLAY_BANNER_AD_UNIT_ID.isBlank()) return
     val context = LocalContext.current
-    val width = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
-    val adView = remember(context) {
-        AdView(context).apply {
-            adUnitId = "ca-app-pub-3940256099942544/9214589741"
-            setAdSize(AdSize.getCurrentOrientationAnchoredAdaptiveBannerAdSize(context, width))
-            loadAd(AdRequest.Builder().build())
+    val banner = remember(context, ads) { ads.createBanner(context) }
+    if (banner != null) {
+        DisposableEffect(banner) {
+            onDispose { banner.destroy() }
         }
+        AndroidView(
+            factory = { banner },
+            modifier = Modifier.fillMaxWidth().wrapContentHeight()
+        )
     }
-    DisposableEffect(adView) {
-        onDispose { adView.destroy() }
-    }
-    AndroidView(
-        factory = { adView },
-        modifier = Modifier.fillMaxWidth().wrapContentHeight()
-    )
 }
