@@ -34,6 +34,10 @@ jobs:
           gradle-version: "8.9"
 
       - name: Build debug APK
+        env:
+          LEVELPLAY_APP_KEY: ${{ secrets.UNITY_LEVELPLAY_APP_KEY }}
+          LEVELPLAY_BANNER_AD_UNIT_ID: ${{ secrets.UNITY_LEVELPLAY_BANNER_AD_UNIT_ID }}
+          LEVELPLAY_INTERSTITIAL_AD_UNIT_ID: ${{ secrets.UNITY_LEVELPLAY_INTERSTITIAL_AD_UNIT_ID }}
         run: gradle --no-daemon :app:assembleDebug
 
       - name: Upload debug APK
@@ -51,6 +55,9 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          LEVELPLAY_APP_KEY: ${{ secrets.UNITY_LEVELPLAY_APP_KEY }}
+          LEVELPLAY_BANNER_AD_UNIT_ID: ${{ secrets.UNITY_LEVELPLAY_BANNER_AD_UNIT_ID }}
+          LEVELPLAY_INTERSTITIAL_AD_UNIT_ID: ${{ secrets.UNITY_LEVELPLAY_INTERSTITIAL_AD_UNIT_ID }}
         run: |
           set -euo pipefail
           for secret_name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
