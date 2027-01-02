@@ -34,6 +34,10 @@ jobs:
           gradle-version: "8.9"
 
       - name: Build debug APK
+        env:
+          UNITY_LEVELPLAY_APP_KEY: ${{ secrets.UNITY_LEVELPLAY_APP_KEY }}
+          UNITY_LEVELPLAY_BANNER_AD_UNIT_ID: ${{ secrets.UNITY_LEVELPLAY_BANNER_AD_UNIT_ID }}
+          UNITY_LEVELPLAY_INTERSTITIAL_AD_UNIT_ID: ${{ secrets.UNITY_LEVELPLAY_INTERSTITIAL_AD_UNIT_ID }}
         run: gradle --no-daemon :app:assembleDebug
 
       - name: Upload debug APK
