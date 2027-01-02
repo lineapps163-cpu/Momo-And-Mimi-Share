@@ -390,7 +390,7 @@ private fun MomoShare(nearby: NearbyManager, ads: LevelPlayAdsController, onTran
                         Page.TRANSFERS -> TransfersPage(t,language,foreground,secondary,surface,nearby,saveReceived,
                             { runNearbyAction("advertise") }, { runNearbyAction("discover") }, { runNearbyAction("quick") },
                             { runNearbyAction("qr") }, { runNearbyAction("scan") })
-                        Page.SETTINGS -> SettingsPage(t,language,dark,foreground,secondary,surface,
+                        Page.SETTINGS -> SettingsPage(t,language,dark,foreground,secondary,surface,ads,
                             { language=it }, { dark=it })
                     }
                     Spacer(Modifier.height(22.dp))
@@ -431,7 +431,7 @@ private fun MomoShare(nearby: NearbyManager, ads: LevelPlayAdsController, onTran
                         }
                     }
                 }
-                if (page == Page.SETTINGS) LevelPlayBanner(ads)
+                LevelPlayBanner(ads)
                 NavigationBar(containerColor=surface, tonalElevation=14.dp,windowInsets=WindowInsets.navigationBars) {
                     listOf(Page.HOME to t.home,Page.FILES to t.files,Page.TRANSFERS to t.transfers,Page.SETTINGS to t.settings).forEach { (destination,title) ->
                         NavigationBarItem(selected=page==destination,onClick={pageName=destination.name},
@@ -1126,7 +1126,7 @@ private fun TransfersPage(
 }
 
 @Composable
-private fun SettingsPage(t:Labels,language:String,dark:Boolean,fg:Color,sub:Color,surface:Color,
+private fun SettingsPage(t:Labels,language:String,dark:Boolean,fg:Color,sub:Color,surface:Color,ads:LevelPlayAdsController,
     setLanguage:(String)->Unit,setDark:(Boolean)->Unit) {
     val context = LocalContext.current
     var showPrivacy by remember { mutableStateOf(false) }
@@ -1199,6 +1199,17 @@ private fun SettingsPage(t:Labels,language:String,dark:Boolean,fg:Color,sub:Colo
                     Text(if(dark) t.dark else t.light,color=if(dark) mint else Color(0xFF168C77),fontSize=10.sp,fontWeight=FontWeight.Bold)
                 }
                 Switch(checked=dark,onCheckedChange=setDark,colors=SwitchDefaults.colors(checkedThumbColor=Color(0xFF17152B),checkedTrackColor=lilac,checkedBorderColor=lilac,uncheckedThumbColor=Color(0xFF66718A),uncheckedTrackColor=Color(0xFFE1E5EF)))
+            }
+        }
+
+        Card(colors=CardDefaults.cardColors(containerColor=surface),shape=RoundedCornerShape(24.dp),elevation=CardDefaults.cardElevation(defaultElevation=1.dp)) {
+            Column(Modifier.fillMaxWidth().padding(18.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
+                Text("ADVERTISEMENT STATUS",color=fg,fontWeight=FontWeight.Bold,fontSize=14.sp)
+                Text(ads.status,color=if(ads.isInitialized) Color(0xFF36B98F) else sub,fontSize=12.sp)
+                Text(ads.diagnostic,color=sub,fontSize=11.sp)
+                if (!ads.isInitialized) OutlinedButton(onClick={ ads.initialize() },modifier=Modifier.fillMaxWidth()) {
+                    Text("RETRY AD INITIALIZATION",color=fg)
+                }
             }
         }
 
@@ -1583,17 +1594,41 @@ private fun NearbyPanel(
 private class LevelPlayAdsController(private val activity: ComponentActivity) {
     var isInitialized by mutableStateOf(false)
         private set
+    var status by mutableStateOf("Waiting for LevelPlay initialization")
+        private set
+    var diagnostic by mutableStateOf("Checking app key and ad unit configuration")
+        private set
     private var interstitialAd: LevelPlayInterstitialAd? = null
     private var bannerAd: LevelPlayBannerAdView? = null
+    private var initializationInProgress = false
 
     fun initialize() {
+        if (isInitialized || initializationInProgress) return
         val appKey = BuildConfig.LEVELPLAY_APP_KEY
-        if (appKey.isBlank()) return
-
+        val bannerId = BuildConfig.LEVELPLAY_BANNER_AD_UNIT_ID
+        val interstitialId = BuildConfig.LEVELPLAY_INTERSTITIAL_AD_UNIT_ID
+        if (appKey.isBlank()) {
+            status = "LevelPlay App Key is missing"
+            diagnostic = "The app key was not injected into this APK at build time."
+            android.util.Log.e("MomoLevelPlay", diagnostic)
+            return
+        }
+        if (bannerId.isBlank()) {
+            status = "Banner Ad Unit ID is missing"
+            diagnostic = "The app key exists, but the banner ID was not injected into this APK."
+            android.util.Log.e("MomoLevelPlay", diagnostic)
+        } else diagnostic = "App key and banner ID are present in this APK."
+        initializationInProgress = true
+        status = "Initializing LevelPlay SDK…"
+        android.util.Log.i("MomoLevelPlay", "Initializing. App key present=" + appKey.isNotBlank() + ", banner ID present=" + bannerId.isNotBlank() + ", interstitial ID present=" + interstitialId.isNotBlank())
         val request = LevelPlayInitRequest.Builder(appKey).build()
         LevelPlay.init(activity, request, object : LevelPlayInitListener {
             override fun onInitSuccess(configuration: LevelPlayConfiguration) {
+                initializationInProgress = false
                 isInitialized = true
+                status = "LevelPlay SDK initialized"
+                diagnostic = if (bannerId.isBlank()) "Banner cannot load because its Ad Unit ID is missing." else "SDK initialized. Requesting banner ad."
+                android.util.Log.i("MomoLevelPlay", status)
                 val unitId = BuildConfig.LEVELPLAY_INTERSTITIAL_AD_UNIT_ID
                 if (unitId.isNotBlank()) {
                     interstitialAd = LevelPlayInterstitialAd(unitId).also { ad ->
@@ -1616,7 +1651,11 @@ private class LevelPlayAdsController(private val activity: ComponentActivity) {
             }
 
             override fun onInitFailed(error: LevelPlayInitError) {
+                initializationInProgress = false
                 isInitialized = false
+                status = "LevelPlay initialization failed"
+                diagnostic = error.toString()
+                android.util.Log.e("MomoLevelPlay", status + ": " + error)
             }
         })
     }
@@ -1628,16 +1667,40 @@ private class LevelPlayAdsController(private val activity: ComponentActivity) {
 
     fun createBanner(context: android.content.Context): LevelPlayBannerAdView? {
         val unitId = BuildConfig.LEVELPLAY_BANNER_AD_UNIT_ID
-        if (!isInitialized || unitId.isBlank()) return null
+        if (!isInitialized) {
+            status = "LevelPlay is not initialized"
+            return null
+        }
+        if (unitId.isBlank()) {
+            status = "Banner Ad Unit ID is missing"
+            diagnostic = "UNITY_LEVELPLAY_BANNER_AD_UNIT_ID was not included in this APK."
+            return null
+        }
         val config = LevelPlayBannerAdView.Config.Builder()
             .setAdSize(LevelPlayAdSize.BANNER)
             .build()
         return LevelPlayBannerAdView(context, unitId, config).also { banner ->
             banner.setBannerListener(object : LevelPlayBannerAdViewListener {
-                override fun onAdLoaded(adInfo: LevelPlayAdInfo) {}
-                override fun onAdLoadFailed(error: LevelPlayAdError) {}
-                override fun onAdDisplayed(adInfo: LevelPlayAdInfo) {}
-                override fun onAdDisplayFailed(adInfo: LevelPlayAdInfo, error: LevelPlayAdError) {}
+                override fun onAdLoaded(adInfo: LevelPlayAdInfo) {
+                    status = "Banner ad loaded"
+                    diagnostic = "LevelPlay returned a banner successfully."
+                    android.util.Log.i("MomoLevelPlay", status)
+                }
+                override fun onAdLoadFailed(error: LevelPlayAdError) {
+                    status = "Banner ad failed to load"
+                    diagnostic = error.toString()
+                    android.util.Log.e("MomoLevelPlay", status + ": " + error)
+                }
+                override fun onAdDisplayed(adInfo: LevelPlayAdInfo) {
+                    status = "Banner ad is displayed"
+                    diagnostic = "The banner has been rendered by the ad view."
+                    android.util.Log.i("MomoLevelPlay", status)
+                }
+                override fun onAdDisplayFailed(adInfo: LevelPlayAdInfo, error: LevelPlayAdError) {
+                    status = "Banner display failed"
+                    diagnostic = error.toString()
+                    android.util.Log.e("MomoLevelPlay", status + ": " + error)
+                }
                 override fun onAdClicked(adInfo: LevelPlayAdInfo) {}
                 override fun onAdExpanded(adInfo: LevelPlayAdInfo) {}
                 override fun onAdCollapsed(adInfo: LevelPlayAdInfo) {}

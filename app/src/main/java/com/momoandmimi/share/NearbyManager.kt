@@ -20,6 +20,7 @@ import java.io.FileOutputStream
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import android.util.Base64
+import org.json.JSONObject
 import java.util.concurrent.Executors
 
 data class NearbyPeer(val id: String, val name: String)
@@ -63,6 +64,7 @@ class NearbyManager(private val context: Context) {
     var connectedPeer = mutableStateOf<String?>(null)
         private set
     private var incomingName = "Received file"
+    private var incomingMime = "application/octet-stream"
     private data class OutgoingItem(val uri: Uri, val name: String)
     private val outgoingQueue = java.util.ArrayDeque<OutgoingItem>()
     private var sending = false
@@ -85,11 +87,19 @@ class NearbyManager(private val context: Context) {
         override fun onPayloadReceived(endpointId: String, payload: Payload) {
             when (payload.type) {
                 Payload.Type.BYTES -> {
-                    incomingName = payload.asBytes()?.toString(Charsets.UTF_8)?.take(180) ?: "Received file"
+                    val raw = payload.asBytes()?.toString(Charsets.UTF_8).orEmpty()
+                    val metadata = runCatching { JSONObject(raw) }.getOrNull()
+                    if (metadata != null) {
+                        incomingName = metadata.optString("name", "Received file").take(180)
+                        incomingMime = metadata.optString("mime", "application/octet-stream")
+                    } else {
+                        incomingName = raw.ifBlank { "Received file" }.take(180)
+                        incomingMime = incomingMimeType(incomingName)
+                    }
                 }
                 Payload.Type.FILE -> {
                     val source = payload.asFile()?.asUri() ?: return
-                    val name = incomingName
+                    val name = ensureFileExtension(incomingName, incomingMime)
                     pendingIncoming[payload.id] = name to source
                     transferLabel.value = name
                     transferProgress.value = 0
@@ -469,7 +479,9 @@ class NearbyManager(private val context: Context) {
                     }
                     activeCachedFile = prepared
                     activeEndpointId = endpoint
-                    val metadata = Payload.fromBytes(item.name.toByteArray(Charsets.UTF_8))
+                    val mime = context.contentResolver.getType(item.uri) ?: incomingMimeType(item.name)
+                    val metadataJson = JSONObject().put("name", item.name).put("mime", mime).toString()
+                    val metadata = Payload.fromBytes(metadataJson.toByteArray(Charsets.UTF_8))
                     activeMetadataPayloadId = metadata.id
                     client.sendPayload(endpoint, metadata)
                         .addOnFailureListener { failure ->
@@ -584,8 +596,24 @@ class NearbyManager(private val context: Context) {
         }
     }
 
-    private fun incomingMimeType(name: String): String {
-        val extension = name.substringAfterLast('.', "").lowercase()
+    private fun ensureFileExtension(name: String, mime: String): String {
+        if (name.substringAfterLast('.', "").isNotBlank()) return name
+        val extension = android.webkit.MimeTypeMap.getSingleton().getExtensionFromMimeType(mime)
+            ?: when (mime.lowercase()) {
+                "video/mp4" -> "mp4"
+                "video/quicktime" -> "mov"
+                "video/x-matroska" -> "mkv"
+                "video/webm" -> "webm"
+                "video/3gpp" -> "3gp"
+                "image/jpeg" -> "jpg"
+                "image/png" -> "png"
+                "audio/mpeg" -> "mp3"
+                else -> null
+            }
+        return if (extension.isNullOrBlank()) name else name + "." + extension
+    }
+
+    private fun incomingMimeType(name: String): String {        val extension = name.substringAfterLast('.', "").lowercase()
         android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension)?.let { return it }
         return when (extension) {
             "jpg", "jpeg", "jpe" -> "image/jpeg"

@@ -33,6 +33,21 @@ jobs:
         with:
           gradle-version: "8.9"
 
+      - name: Validate LevelPlay build configuration
+        env:
+          LEVELPLAY_APP_KEY: ${{ secrets.UNITY_LEVELPLAY_APP_KEY }}
+          LEVELPLAY_BANNER_AD_UNIT_ID: ${{ secrets.UNITY_LEVELPLAY_BANNER_AD_UNIT_ID }}
+          LEVELPLAY_INTERSTITIAL_AD_UNIT_ID: ${{ secrets.UNITY_LEVELPLAY_INTERSTITIAL_AD_UNIT_ID }}
+        run: |
+          set -euo pipefail
+          for variable in LEVELPLAY_APP_KEY LEVELPLAY_BANNER_AD_UNIT_ID LEVELPLAY_INTERSTITIAL_AD_UNIT_ID; do
+            if [ -z "${!variable}" ]; then
+              echo "::error::Missing GitHub Actions secret mapping for ${variable}"
+              exit 1
+            fi
+          done
+          echo "LevelPlay App Key and both Ad Unit IDs are present (values hidden)."
+
       - name: Build debug APK
         env:
           LEVELPLAY_APP_KEY: ${{ secrets.UNITY_LEVELPLAY_APP_KEY }}
