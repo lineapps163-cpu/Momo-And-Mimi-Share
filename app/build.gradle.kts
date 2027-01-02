@@ -64,7 +64,7 @@ android {
         .orElse(providers.environmentVariable("LEVELPLAY_BANNER_AD_UNIT_ID")).getOrElse("")
     val levelPlayInterstitialId = providers.gradleProperty("LEVELPLAY_INTERSTITIAL_AD_UNIT_ID")
         .orElse(providers.environmentVariable("LEVELPLAY_INTERSTITIAL_AD_UNIT_ID")).getOrElse("")
-    fun buildConfigString(value: String) = "\\"" + value.replace("\\\\", "\\\\\\\\").replace("\\"", "\\\\"") + "\\""
+    fun buildConfigString(value: String) = "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
     defaultConfig {
         buildConfigField("String", "LEVELPLAY_APP_KEY", buildConfigString(levelPlayAppKey))
         buildConfigField("String", "LEVELPLAY_BANNER_AD_UNIT_ID", buildConfigString(levelPlayBannerId))
