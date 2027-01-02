@@ -68,10 +68,10 @@ import com.unity3d.mediation.LevelPlayInitRequest
 import com.unity3d.mediation.LevelPlayInitListener
 import com.unity3d.mediation.LevelPlayConfiguration
 import com.unity3d.mediation.LevelPlayInitError
-import com.unity3d.mediation.LevelPlayInterstitialAd
-import com.unity3d.mediation.LevelPlayInterstitialAdListener
-import com.unity3d.mediation.LevelPlayBannerAdView
-import com.unity3d.mediation.LevelPlayBannerAdViewListener
+import com.unity3d.mediation.interstitial.LevelPlayInterstitialAd
+import com.unity3d.mediation.interstitial.LevelPlayInterstitialAdListener
+import com.unity3d.mediation.banner.LevelPlayBannerAdView
+import com.unity3d.mediation.banner.LevelPlayBannerAdViewListener
 import com.unity3d.mediation.LevelPlayAdSize
 import com.unity3d.mediation.LevelPlayAdInfo
 import com.unity3d.mediation.LevelPlayAdError
@@ -143,7 +143,7 @@ class MainActivity : ComponentActivity() {
         nearbyManager = NearbyManager(this)
         levelPlayAds = LevelPlayAdsController(this)
         levelPlayAds.initialize()
-        setContent { MomoShare(nearbyManager, { showInterstitialAd() }) { shareFiles(it) } }
+        setContent { MomoShare(nearbyManager, levelPlayAds, { showInterstitialAd() }) { shareFiles(it) } }
         lifecycleScope.launch {
             val installedVersion = runCatching {
                 packageManager.getPackageInfo(packageName,0).versionName ?: "0.0.0"
@@ -226,7 +226,7 @@ private fun labels(language:String): Labels = when(language) {
 }
 
 @Composable
-private fun MomoShare(nearby: NearbyManager, onTransferAdBreak:()->Unit, onShare:(List<ShareFile>)->Unit) {
+private fun MomoShare(nearby: NearbyManager, ads: LevelPlayAdsController, onTransferAdBreak:()->Unit, onShare:(List<ShareFile>)->Unit) {
     val files = remember { mutableStateListOf<ShareFile>() }
     val installedApps = remember { mutableStateListOf<InstalledApp>() }
     val context = LocalContext.current
@@ -431,7 +431,7 @@ private fun MomoShare(nearby: NearbyManager, onTransferAdBreak:()->Unit, onShare
                         }
                     }
                 }
-                if (page == Page.SETTINGS && ::levelPlayAds.isInitialized) LevelPlayBanner(levelPlayAds)
+                if (page == Page.SETTINGS) LevelPlayBanner(ads)
                 NavigationBar(containerColor=surface, tonalElevation=14.dp,windowInsets=WindowInsets.navigationBars) {
                     listOf(Page.HOME to t.home,Page.FILES to t.files,Page.TRANSFERS to t.transfers,Page.SETTINGS to t.settings).forEach { (destination,title) ->
                         NavigationBarItem(selected=page==destination,onClick={pageName=destination.name},
