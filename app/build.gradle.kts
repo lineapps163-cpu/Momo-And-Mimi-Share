@@ -47,13 +47,29 @@ android {
         }
     }
 
-    buildFeatures { compose = true }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
+
+    val levelPlayAppKey = providers.gradleProperty("LEVELPLAY_APP_KEY")
+        .orElse(providers.environmentVariable("LEVELPLAY_APP_KEY")).getOrElse("")
+    val levelPlayBannerId = providers.gradleProperty("LEVELPLAY_BANNER_AD_UNIT_ID")
+        .orElse(providers.environmentVariable("LEVELPLAY_BANNER_AD_UNIT_ID")).getOrElse("")
+    val levelPlayInterstitialId = providers.gradleProperty("LEVELPLAY_INTERSTITIAL_AD_UNIT_ID")
+        .orElse(providers.environmentVariable("LEVELPLAY_INTERSTITIAL_AD_UNIT_ID")).getOrElse("")
+    fun buildConfigString(value: String) = "\\"" + value.replace("\\\\", "\\\\\\\\").replace("\\"", "\\\\"") + "\\""
+    defaultConfig {
+        buildConfigField("String", "LEVELPLAY_APP_KEY", buildConfigString(levelPlayAppKey))
+        buildConfigField("String", "LEVELPLAY_BANNER_AD_UNIT_ID", buildConfigString(levelPlayBannerId))
+        buildConfigField("String", "LEVELPLAY_INTERSTITIAL_AD_UNIT_ID", buildConfigString(levelPlayInterstitialId))
+    }
 }
 
 dependencies {
@@ -65,7 +81,11 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
     implementation("com.google.android.gms:play-services-nearby:19.3.0")
-    implementation("com.google.android.gms:play-services-ads:24.7.0")
+    implementation("com.unity3d.ads-mediation:mediation-sdk:9.8.0")
+    implementation("com.unity3d.ads-mediation:unityads-adapter:5.17.0")
+    implementation("com.google.android.gms:play-services-appset:16.0.0")
+    implementation("com.google.android.gms:play-services-ads-identifier:18.1.0")
+    implementation("com.google.android.gms:play-services-basement:18.1.0")
     implementation("com.journeyapps:zxing-android-embedded:4.3.0")
     implementation("com.google.zxing:core:3.5.3")
     debugImplementation("androidx.compose.ui:ui-tooling")
